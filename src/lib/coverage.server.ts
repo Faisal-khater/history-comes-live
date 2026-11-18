@@ -1,5 +1,6 @@
-import { generateResponse, generateSpeech, GatewayError } from "@lovable.dev/ai-gateway";
-import { coverageJsonSchema, coverageSchema, type Coverage, type CoverageInput } from "./coverage";
+import { editImage, generateResponse, generateSpeech, GatewayError } from "@lovable.dev/ai-gateway";
+import { ANCHOR_FACE_BASE64, ANCHOR_FACE_MIME } from "./anchor-face.server";
+import { buildAnchorPrompt, coverageJsonSchema, coverageSchema, type AnchorLook, type Coverage, type CoverageInput } from "./coverage";
 
 const FORMAT_TEXT: Record<CoverageInput["format"], string> = {
   breaking: "نشرة أخبار عاجلة: المراسل يفتتح بخبر عاجل ثم يستضيف شاهد عيان ثم يختم",
@@ -19,6 +20,7 @@ const SYSTEM = `أنت "عكاظ AI"، غرفة أخبار توليدية عاب
 - في facts صنّف كل معلومة: verified للحقائق الثابتة، oral للروايات الشفهية والأدبية، estimated لما هو تقريبي أو متخيل للتمثيل الدرامي.
 - الجمل قصيرة وإيقاعها سريع وجذابة لجيل Gen Z دون إسفاف، ومحترمة للرموز الوطنية والدينية.
 - اختر scene الأقرب: diriyah للدرعية ونجد والتأسيس، okaz للشعر والأسواق والخطابة، caravan للقوافل والعلا وطرق التجارة والصحراء.
+- في anchor صفّ زيّ المذيع بما يناسب الزمن الذي يقع فيه الحدث فعلاً (قماش وغطاء رأس وحزام أو سلاح إن كان مناسباً)، وصفّ خلفية الاستوديو بما يوحي بالمكان والزمن. المذيع شخص واحد ثابت، يغيّر ملابسه فقط.
 - الهاشتاقات بالعربية تبدأ بـ #.`;
 
 export async function createCoverage(input: CoverageInput): Promise<{ coverage: Coverage } | { error: string }> {
@@ -77,6 +79,34 @@ export async function createVoice(script: string): Promise<{ audio: string; mime
     return { audio: btoa(binary), mime: bin.contentType || "audio/wav" };
   } catch (err) {
     console.error("createVoice failed", err);
+    return { error: friendlyError(err) };
+  }
+}
+
+/**
+ * Re-dresses the one fixed anchor in the era look the model asked for.
+ * The master portrait is always the input, so the face never changes.
+ */
+export async function createAnchorPortrait(
+  look: AnchorLook,
+): Promise<{ image: string; mime: string } | { error: string }> {
+  try {
+    const bytes = Uint8Array.from(atob(ANCHOR_FACE_BASE64), (ch) => ch.charCodeAt(0));
+    const face = new Blob([bytes], { type: ANCHOR_FACE_MIME });
+    const res = await editImage({
+      model: "openai/gpt-image-2",
+      image: face,
+      prompt: buildAnchorPrompt(look),
+      size: "1024x1536",
+      output_format: "jpeg",
+      output_compression: 82,
+      quality: "medium",
+    });
+    const item = res.data?.[0];
+    if (!item?.b64_json) return { error: "تعذّر تجهيز هيئة المذيع، جرّب مرة ثانية." };
+    return { image: item.b64_json, mime: "image/jpeg" };
+  } catch (err) {
+    console.error("createAnchorPortrait failed", err);
     return { error: friendlyError(err) };
   }
 }

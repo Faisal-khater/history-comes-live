@@ -13,6 +13,10 @@ export const coverageSchema = z.object({
   location: z.string(),
   scene: z.enum(["diriyah", "okaz", "caravan"]),
   reporter: z.object({ name: z.string(), title: z.string() }),
+  anchor: z.object({
+    costume: z.string(),
+    backdrop: z.string(),
+  }),
   segments: z
     .array(
       z.object({
@@ -40,7 +44,7 @@ export type Coverage = z.infer<typeof coverageSchema>;
 export const coverageJsonSchema = {
   type: "object",
   additionalProperties: false,
-  required: ["headline", "era", "location", "scene", "reporter", "segments", "ticker", "hashtags", "facts", "poll"],
+  required: ["headline", "era", "location", "scene", "reporter", "anchor", "segments", "ticker", "hashtags", "facts", "poll"],
   properties: {
     headline: { type: "string", description: "عنوان عاجل قصير لا يتجاوز 9 كلمات" },
     era: { type: "string", description: "الزمن مثل: الدرعية — 1727م" },
@@ -51,6 +55,21 @@ export const coverageJsonSchema = {
       additionalProperties: false,
       required: ["name", "title"],
       properties: { name: { type: "string" }, title: { type: "string" } },
+    },
+    anchor: {
+      type: "object",
+      additionalProperties: false,
+      required: ["costume", "backdrop"],
+      properties: {
+        costume: {
+          type: "string",
+          description: "وصف مختصر (٨ إلى ١٤ كلمة) لزي المذيع في هذا الزمن: القماش، غطاء الرأس، وما يميز الحقبة",
+        },
+        backdrop: {
+          type: "string",
+          description: "وصف مختصر (٦ إلى ١٢ كلمة) لخلفية استوديو توحي بالمكان والزمن",
+        },
+      },
     },
     segments: {
       type: "array",
@@ -115,3 +134,23 @@ export const FACT_LABEL: Record<Coverage["facts"][number]["status"], string> = {
   oral: "رواية شفهية",
   estimated: "تقديري",
 };
+
+/** The era look the anchor is re-dressed in for each broadcast. */
+export const anchorLookSchema = z.object({
+  costume: z.string().trim().min(3).max(220),
+  backdrop: z.string().trim().min(3).max(220),
+});
+export type AnchorLook = z.infer<typeof anchorLookSchema>;
+
+/**
+ * Prompt for the image edit that re-dresses the anchor. The face reference is
+ * always the same master portrait, so the person stays identical across events.
+ */
+export function buildAnchorPrompt(a: AnchorLook): string {
+  return [
+    "Keep the exact same person: identical face, identity, skin tone, beard, camera framing and news-desk composition.",
+    `Change only his clothing so he fits the era: ${a.costume}.`,
+    `Change only the studio backdrop to: ${a.backdrop}.`,
+    "Photorealistic vertical 9:16 news broadcast portrait. No text, no logos, no watermarks. Do not alter the face.",
+  ].join(" ");
+}
