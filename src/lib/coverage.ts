@@ -1,0 +1,117 @@
+import { z } from "zod";
+
+export const coverageInputSchema = z.object({
+  prompt: z.string().trim().min(6, "اكتب وصفاً أطول قليلاً").max(400),
+  format: z.enum(["breaking", "debate", "live"]),
+  dialect: z.enum(["najdi", "hijazi", "fusha"]),
+});
+export type CoverageInput = z.infer<typeof coverageInputSchema>;
+
+export const coverageSchema = z.object({
+  headline: z.string(),
+  era: z.string(),
+  location: z.string(),
+  scene: z.enum(["diriyah", "okaz", "caravan"]),
+  reporter: z.object({ name: z.string(), title: z.string() }),
+  segments: z
+    .array(
+      z.object({
+        speaker: z.string(),
+        role: z.enum(["reporter", "witness", "figure"]),
+        line: z.string(),
+        sfx: z.string(),
+      }),
+    )
+    .min(1),
+  ticker: z.array(z.string()),
+  hashtags: z.array(z.string()),
+  facts: z.array(
+    z.object({
+      claim: z.string(),
+      status: z.enum(["verified", "oral", "estimated"]),
+      note: z.string(),
+    }),
+  ),
+  poll: z.object({ question: z.string(), options: z.array(z.string()) }),
+});
+export type Coverage = z.infer<typeof coverageSchema>;
+
+/** Strict JSON schema mirror of coverageSchema for the model's structured output. */
+export const coverageJsonSchema = {
+  type: "object",
+  additionalProperties: false,
+  required: ["headline", "era", "location", "scene", "reporter", "segments", "ticker", "hashtags", "facts", "poll"],
+  properties: {
+    headline: { type: "string", description: "عنوان عاجل قصير لا يتجاوز 9 كلمات" },
+    era: { type: "string", description: "الزمن مثل: الدرعية — 1727م" },
+    location: { type: "string" },
+    scene: { type: "string", enum: ["diriyah", "okaz", "caravan"], description: "أقرب خلفية بصرية للحدث" },
+    reporter: {
+      type: "object",
+      additionalProperties: false,
+      required: ["name", "title"],
+      properties: { name: { type: "string" }, title: { type: "string" } },
+    },
+    segments: {
+      type: "array",
+      minItems: 4,
+      maxItems: 6,
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["speaker", "role", "line", "sfx"],
+        properties: {
+          speaker: { type: "string" },
+          role: { type: "string", enum: ["reporter", "witness", "figure"] },
+          line: { type: "string", description: "جملة أو جملتان قصيرتان تقال على الهواء" },
+          sfx: { type: "string", description: "مؤثر صوتي قصير في الخلفية" },
+        },
+      },
+    },
+    ticker: { type: "array", minItems: 3, maxItems: 5, items: { type: "string" } },
+    hashtags: { type: "array", minItems: 3, maxItems: 4, items: { type: "string" } },
+    facts: {
+      type: "array",
+      minItems: 3,
+      maxItems: 4,
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["claim", "status", "note"],
+        properties: {
+          claim: { type: "string" },
+          status: { type: "string", enum: ["verified", "oral", "estimated"] },
+          note: { type: "string", description: "مصدر أو ملاحظة توثيق مختصرة" },
+        },
+      },
+    },
+    poll: {
+      type: "object",
+      additionalProperties: false,
+      required: ["question", "options"],
+      properties: {
+        question: { type: "string" },
+        options: { type: "array", minItems: 2, maxItems: 3, items: { type: "string" } },
+      },
+    },
+  },
+} as const;
+
+/** The spoken script sent to the voice engine, capped so audio stays short. */
+export function buildVoiceScript(c: Pick<Coverage, "segments">, maxChars = 700): string {
+  const out: string[] = [];
+  let total = 0;
+  for (const s of c.segments) {
+    const piece = s.line.trim();
+    if (total + piece.length > maxChars) break;
+    out.push(piece);
+    total += piece.length;
+  }
+  return out.join(" ... ");
+}
+
+export const FACT_LABEL: Record<Coverage["facts"][number]["status"], string> = {
+  verified: "موثّق",
+  oral: "رواية شفهية",
+  estimated: "تقديري",
+};

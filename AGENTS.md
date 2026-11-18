@@ -28,3 +28,9 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+- AI calls live in `src/lib/coverage.server.ts` and are exposed only via `src/lib/coverage.functions.ts` server functions — keeps the Gateway SDK and key server-side.
+- The coverage JSON contract is defined once in `src/lib/coverage.ts` (zod + strict JSON schema mirror); change both together so model output stays parseable.
+- Scene backgrounds are keyed by `SceneId` in `src/lib/scenes.ts`; the model picks a scene from that enum, so adding a scene means adding an image and extending the enum.
+- The app is Arabic RTL (`<html lang="ar" dir="rtl">`) with a dark-only theme in `src/styles.css`; no light mode.

@@ -1,0 +1,90 @@
+import { generateResponse, generateSpeech, GatewayError } from "@lovable.dev/ai-gateway";
+import { coverageJsonSchema, coverageSchema, type Coverage, type CoverageInput } from "./coverage";
+
+const FORMAT_TEXT: Record<CoverageInput["format"], string> = {
+  breaking: "نشرة أخبار عاجلة: المراسل يفتتح بخبر عاجل ثم يستضيف شاهد عيان ثم يختم",
+  debate: "مناظرة حية بأسلوب التوك شو: المراسل يدير الحوار بين شخصيات تاريخية تتساجل",
+  live: "بث مباشر تفاعلي بأسلوب الريلز: المراسل يرد على أسئلة المتابعين أثناء الحدث",
+};
+const DIALECT_TEXT: Record<CoverageInput["dialect"], string> = {
+  najdi: "اللهجة النجدية الأصيلة مع مفردات تراثية مفهومة",
+  hijazi: "اللهجة الحجازية الأصيلة مع مفردات تراثية مفهومة",
+  fusha: "العربية الفصحى الإعلامية السلسة",
+};
+
+const SYSTEM = `أنت "عكاظ AI"، غرفة أخبار توليدية عابرة للزمن. تحوّل الأحداث التاريخية والتراث السعودي والعربي إلى تغطية إخبارية حية قصيرة ومشوّقة لفيديو رأسي (Reels/TikTok) مدته أقل من دقيقة.
+قواعد صارمة:
+- المراسل يتكلم وكأنه في قلب الحدث وقت وقوعه (زمن المضارع، "نحن الآن هنا...").
+- الدقة التاريخية أولاً: لا تخترع تواريخ أو أرقاماً أو أقوالاً منسوبة. إن لم تكن متأكداً فاجعل الشخصية متخيلة (شاهد عيان) واجعل المعلومة عامة.
+- في facts صنّف كل معلومة: verified للحقائق الثابتة، oral للروايات الشفهية والأدبية، estimated لما هو تقريبي أو متخيل للتمثيل الدرامي.
+- الجمل قصيرة وإيقاعها سريع وجذابة لجيل Gen Z دون إسفاف، ومحترمة للرموز الوطنية والدينية.
+- اختر scene الأقرب: diriyah للدرعية ونجد والتأسيس، okaz للشعر والأسواق والخطابة، caravan للقوافل والعلا وطرق التجارة والصحراء.
+- الهاشتاقات بالعربية تبدأ بـ #.`;
+
+export async function createCoverage(input: CoverageInput): Promise<{ coverage: Coverage } | { error: string }> {
+  try {
+    const res = await generateResponse({
+      model: "openai/gpt-6-astra",
+      reasoning: { effort: "low" },
+      instructions: SYSTEM,
+      input: [
+        {
+          role: "user",
+          content: `الطلب: ${input.prompt}\nالقالب: ${FORMAT_TEXT[input.format]}\nاللغة: ${DIALECT_TEXT[input.dialect]}\nأعد JSON فقط حسب المخطط.`,
+        },
+      ],
+      text: { format: { type: "json_schema", name: "okaz_coverage", strict: true, schema: coverageJsonSchema as unknown as Record<string, never> } },
+    });
+    let text = "";
+    for (const item of res.output ?? []) {
+      if (item.type === "message") {
+        for (const c of item.content) {
+          if (c.type === "output_text") text += c.text;
+          if (c.type === "refusal") return { error: "اعتذر المحرك عن هذا الطلب. جرّب حدثاً تاريخياً آخر." };
+        }
+      }
+    }
+    const parsed = coverageSchema.safeParse(JSON.parse(text));
+    if (!parsed.success) return { error: "وصلت تغطية غير مكتملة، جرّب مرة ثانية." };
+    return { coverage: parsed.data };
+  } catch (err) {
+    console.error("createCoverage failed", err);
+    return { error: friendlyError(err) };
+  }
+}
+
+export async function createVoice(script: string): Promise<{ audio: string; mime: string } | { error: string }> {
+  try {
+    const bin = await generateSpeech({
+      model: "google/gemini-3.1-flash-tts-preview",
+      contents: [
+        {
+          role: "user",
+          parts: [{ text: `اقرأ بصوت مراسل إخباري سعودي متحمس في بث مباشر عاجل من قلب الحدث، بإيقاع سريع وواضح:\n${script}` }],
+        },
+      ],
+      generationConfig: {
+        responseModalities: ["AUDIO"],
+        speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: "Charon" } } },
+      },
+    });
+    const buf = new Uint8Array(await (await bin.blob()).arrayBuffer());
+    let binary = "";
+    const chunk = 0x8000;
+    for (let i = 0; i < buf.length; i += chunk) {
+      binary += String.fromCharCode(...buf.subarray(i, i + chunk));
+    }
+    return { audio: btoa(binary), mime: bin.contentType || "audio/wav" };
+  } catch (err) {
+    console.error("createVoice failed", err);
+    return { error: friendlyError(err) };
+  }
+}
+
+function friendlyError(err: unknown): string {
+  if (err instanceof GatewayError) {
+    if (err.httpStatus === 429) return "ضغط كبير على المحرك الآن، انتظر لحظات ثم جرّب.";
+    if (err.httpStatus === 402) return "انتهى رصيد الذكاء الاصطناعي لهذا المشروع.";
+  }
+  return "تعذّر التوليد الآن، جرّب مرة ثانية.";
+}

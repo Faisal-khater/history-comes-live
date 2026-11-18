@@ -1,0 +1,336 @@
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
+import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
+import { ArrowRight, Check, Copy, Loader2, Mic, ShieldCheck, Sparkles, Timer, Wand2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { Logo } from "@/components/site/Logo";
+import { BroadcastPlayer } from "@/components/studio/BroadcastPlayer";
+import { generateCoverage, generateVoice } from "@/lib/coverage.functions";
+import { buildVoiceScript, FACT_LABEL, type Coverage } from "@/lib/coverage";
+import { DIALECTS, FORMATS, PRESETS, type CoverageFormat, type Dialect, type SceneId } from "@/lib/scenes";
+
+type Search = { preset?: SceneId };
+
+export const Route = createFileRoute("/studio")({
+  validateSearch: (s: Record<string, unknown>): Search => {
+    const p = s["preset"];
+    return p === "diriyah" || p === "okaz" || p === "caravan" ? { preset: p } : {};
+  },
+  head: () => ({
+    meta: [
+      { title: "استوديو عكاظ AI — جرّب التغطية الحية" },
+      { name: "description", content: "اكتب حدثاً تاريخياً واحصل على تغطية إخبارية حية بمراسل افتراضي وصوت ولهجة أصيلة وتوثيق تاريخي." },
+      { property: "og:title", content: "استوديو عكاظ AI — جرّب التغطية الحية" },
+      { property: "og:description", content: "النموذج الأولي لغرفة الأخبار العابرة للزمن: من أمر واحد إلى بث مباشر من الماضي." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+    ],
+  }),
+  component: Studio,
+});
+
+const STEPS = ["قراءة الأرشيف واختيار الحدث", "كتابة السيناريو باللهجة", "تدقيق المعلومات التاريخية", "إخراج المشهد الرأسي"];
+
+const FACT_STYLE: Record<Coverage["facts"][number]["status"], string> = {
+  verified: "bg-primary/15 text-primary border-primary/30",
+  oral: "bg-sand/15 text-sand border-sand/30",
+  estimated: "bg-muted text-muted-foreground border-border",
+};
+
+function Studio() {
+  const { preset } = Route.useSearch();
+  const initial = PRESETS.find((p) => p.id === preset) ?? PRESETS[0]!;
+  const [prompt, setPrompt] = useState(initial.prompt);
+  const [format, setFormat] = useState<CoverageFormat>(initial.format);
+  const [dialect, setDialect] = useState<Dialect>("najdi");
+  const [scene, setScene] = useState<SceneId>(initial.id);
+  const [coverage, setCoverage] = useState<Coverage | null>(null);
+  const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [voiceState, setVoiceState] = useState<"idle" | "loading" | "ready" | "error">("idle");
+  const [step, setStep] = useState(0);
+  const [elapsed, setElapsed] = useState<number | null>(null);
+  const [vote, setVote] = useState<number | null>(null);
+  const [copied, setCopied] = useState(false);
+  const autoRan = useRef(false);
+
+  const runCoverage = useServerFn(generateCoverage);
+  const runVoice = useServerFn(generateVoice);
+
+  useEffect(() => {
+    if (!loading) return;
+    const t = setInterval(() => setStep((s) => Math.min(STEPS.length - 1, s + 1)), 2200);
+    return () => clearInterval(t);
+  }, [loading]);
+
+  useEffect(() => () => {
+    if (audioUrl) URL.revokeObjectURL(audioUrl);
+  }, [audioUrl]);
+
+  // Opening the studio from an example card generates it right away (1-click).
+  useEffect(() => {
+    if (preset && !autoRan.current) {
+      autoRan.current = true;
+      void generate();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function applyPreset(id: SceneId) {
+    const p = PRESETS.find((x) => x.id === id)!;
+    setPrompt(p.prompt);
+    setFormat(p.format);
+    setScene(p.id);
+  }
+
+  async function generate() {
+    if (loading) return;
+    if (prompt.trim().length < 6) {
+      toast.error("اكتب وصفاً أطول للحدث");
+      return;
+    }
+    setLoading(true);
+    setStep(0);
+    setVote(null);
+    setVoiceState("idle");
+    setAudioUrl(null);
+    const t0 = performance.now();
+    try {
+      const res = await runCoverage({ data: { prompt, format, dialect } });
+      if ("error" in res) {
+        toast.error(res.error);
+        return;
+      }
+      setCoverage(res.coverage);
+      setScene(res.coverage.scene);
+      setElapsed((performance.now() - t0) / 1000);
+      void voice(res.coverage);
+    } catch {
+      toast.error("تعذّر الاتصال، جرّب مرة ثانية.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function voice(c: Coverage) {
+    setVoiceState("loading");
+    try {
+      const res = await runVoice({ data: { script: buildVoiceScript(c) } });
+      if ("error" in res) {
+        setVoiceState("error");
+        return;
+      }
+      const bytes = Uint8Array.from(atob(res.audio), (ch) => ch.charCodeAt(0));
+      setAudioUrl(URL.createObjectURL(new Blob([bytes], { type: res.mime })));
+      setVoiceState("ready");
+    } catch {
+      setVoiceState("error");
+    }
+  }
+
+  async function copyScript() {
+    if (!coverage) return;
+    const text = [coverage.headline, "", ...coverage.segments.map((s) => `${s.speaker}: ${s.line}`), "", coverage.hashtags.join(" ")].join("\n");
+    await navigator.clipboard.writeText(text);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  }
+
+  return (
+    <div className="min-h-screen bg-night">
+      <header className="sticky top-0 z-40 border-b border-border/60 bg-background/75 backdrop-blur-xl">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5">
+          <Link to="/" className="flex items-center gap-3">
+            <ArrowRight className="size-4 text-muted-foreground" />
+            <Logo />
+          </Link>
+          <span className="rounded-full border border-border px-3 py-1 font-mono text-[11px] text-primary">MVP · الاستوديو</span>
+        </div>
+      </header>
+
+      <main className="mx-auto grid max-w-6xl gap-8 px-5 py-8 lg:grid-cols-[1fr_400px] lg:py-12">
+        {/* control panel */}
+        <section className="space-y-6">
+          <div>
+            <h1 className="text-3xl font-bold md:text-4xl">غرفة الأخبار العابرة للزمن</h1>
+            <p className="mt-2 text-muted-foreground">اكتب حدثاً تاريخياً، واختر القالب واللهجة، وعكاظ AI يبثه لك مباشرة.</p>
+          </div>
+
+          <div className="panel space-y-5 p-5">
+            <div>
+              <p className="mb-2 text-sm text-muted-foreground">أمثلة جاهزة</p>
+              <div className="flex flex-wrap gap-2">
+                {PRESETS.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => applyPreset(p.id)}
+                    className={`rounded-full border px-3.5 py-1.5 text-sm transition ${prompt === p.prompt ? "border-primary bg-primary/15 text-primary" : "border-border text-foreground/80 hover:border-primary/50"}`}
+                  >
+                    {p.emoji} {p.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <label className="block">
+              <span className="mb-2 block text-sm text-muted-foreground">الأمر</span>
+              <Textarea
+                value={prompt}
+                onChange={(e) => setPrompt(e.target.value)}
+                rows={3}
+                maxLength={400}
+                placeholder="مثال: غطّ لي دخول الملك عبدالعزيز الرياض كأنه بث مباشر"
+                className="resize-none border-border bg-ink/60 text-base leading-relaxed"
+              />
+            </label>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Choice label="القالب" value={format} onChange={setFormat} options={FORMATS} />
+              <Choice label="اللهجة" value={dialect} onChange={setDialect} options={DIALECTS} />
+            </div>
+
+            <Button variant="hero" size="xl" className="w-full" onClick={generate} disabled={loading}>
+              {loading ? <Loader2 className="animate-spin" /> : <Wand2 />}
+              {loading ? "جارٍ البث من الماضي…" : "ولّد التغطية الحية"}
+            </Button>
+
+            {loading && (
+              <ol className="space-y-2 text-sm">
+                {STEPS.map((s, i) => (
+                  <li key={s} className={`flex items-center gap-2 ${i <= step ? "text-foreground" : "text-muted-foreground/50"}`}>
+                    {i < step ? <Check className="size-4 text-primary" /> : i === step ? <Loader2 className="size-4 animate-spin text-primary" /> : <span className="size-4" />}
+                    {s}
+                  </li>
+                ))}
+              </ol>
+            )}
+          </div>
+
+          {coverage && !loading && (
+            <div className="space-y-6 animate-rise">
+              <div className="flex flex-wrap gap-2 text-xs">
+                {elapsed !== null && (
+                  <span className="flex items-center gap-1.5 rounded-full bg-primary/15 px-3 py-1.5 text-primary">
+                    <Timer className="size-3.5" /> السيناريو جاهز في {elapsed.toFixed(1)} ثانية
+                  </span>
+                )}
+                <span className="flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-muted-foreground">
+                  <Mic className="size-3.5" />
+                  {voiceState === "loading" && "جارٍ تسجيل صوت المراسل…"}
+                  {voiceState === "ready" && "صوت المراسل جاهز"}
+                  {voiceState === "error" && "تعذّر الصوت — العرض يعمل بالنص"}
+                  {voiceState === "idle" && "الصوت"}
+                </span>
+              </div>
+
+              <div className="panel p-5">
+                <div className="mb-4 flex items-center justify-between">
+                  <h2 className="text-xl font-semibold">السيناريو</h2>
+                  <Button variant="ghost" size="sm" onClick={copyScript}>
+                    {copied ? <Check /> : <Copy />} نسخ
+                  </Button>
+                </div>
+                <p className="mb-4 text-sm text-muted-foreground">
+                  {coverage.reporter.name} — {coverage.reporter.title} · {coverage.location}
+                </p>
+                <ol className="space-y-4">
+                  {coverage.segments.map((s, i) => (
+                    <li key={i} className="border-r-2 border-primary/40 pr-4">
+                      <p className="text-sm font-semibold text-primary">{s.speaker}</p>
+                      <p className="mt-1 leading-relaxed">{s.line}</p>
+                      <p className="mt-1 text-xs text-sand/80">🔊 {s.sfx}</p>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+
+              <div className="panel p-5">
+                <h2 className="mb-1 flex items-center gap-2 text-xl font-semibold">
+                  <ShieldCheck className="size-5 text-sand" /> صمام التوثيق التاريخي
+                </h2>
+                <p className="mb-4 text-sm text-muted-foreground">كل معلومة في التغطية مصنّفة حسب درجة ثبوتها.</p>
+                <ul className="space-y-3">
+                  {coverage.facts.map((f, i) => (
+                    <li key={i} className="flex flex-col gap-2 rounded-xl border border-border bg-ink/40 p-3 sm:flex-row sm:items-start">
+                      <span className={`w-fit shrink-0 rounded-full border px-2.5 py-0.5 text-xs ${FACT_STYLE[f.status]}`}>{FACT_LABEL[f.status]}</span>
+                      <div>
+                        <p className="text-sm">{f.claim}</p>
+                        <p className="mt-1 text-xs text-muted-foreground">{f.note}</p>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="panel p-5">
+                <h2 className="mb-3 flex items-center gap-2 text-xl font-semibold">
+                  <Sparkles className="size-5 text-primary" /> تفاعل الجمهور
+                </h2>
+                <p className="mb-3">{coverage.poll.question}</p>
+                <div className="grid gap-2">
+                  {coverage.poll.options.map((o, i) => (
+                    <button
+                      key={i}
+                      type="button"
+                      onClick={() => setVote(i)}
+                      className={`rounded-xl border px-4 py-2.5 text-right text-sm transition ${vote === i ? "border-primary bg-primary/15 text-primary" : "border-border hover:border-primary/50"}`}
+                    >
+                      {o}
+                    </button>
+                  ))}
+                </div>
+                <p className="mt-4 text-sm text-primary">{coverage.hashtags.join("  ")}</p>
+              </div>
+            </div>
+          )}
+        </section>
+
+        {/* player */}
+        <aside className="order-first lg:order-none">
+          <div className="lg:sticky lg:top-24">
+            <BroadcastPlayer
+              coverage={loading ? null : coverage}
+              scene={scene}
+              audioUrl={audioUrl}
+              idleLabel={loading ? "جارٍ تجهيز البث…" : undefined}
+            />
+            <p className="mt-3 text-center text-xs text-muted-foreground">معاينة فيديو رأسي 9:16 — Reels / TikTok</p>
+          </div>
+        </aside>
+      </main>
+    </div>
+  );
+}
+
+function Choice<T extends string>({
+  label,
+  value,
+  onChange,
+  options,
+}: {
+  label: string;
+  value: T;
+  onChange: (v: T) => void;
+  options: { id: T; label: string }[];
+}) {
+  return (
+    <div>
+      <p className="mb-2 text-sm text-muted-foreground">{label}</p>
+      <div className="flex rounded-xl border border-border bg-ink/50 p-1">
+        {options.map((o) => (
+          <button
+            key={o.id}
+            type="button"
+            onClick={() => onChange(o.id)}
+            className={`flex-1 rounded-lg px-2 py-2 text-xs transition sm:text-sm ${value === o.id ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
