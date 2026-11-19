@@ -11,8 +11,9 @@ import { AnchorCall, type CallLine } from "@/components/studio/AnchorCall";
 import { useLiveVoice, type LiveEvent } from "@/hooks/use-live-voice";
 import { askAnchor, generateAnchor, generateCoverage, generateVoice } from "@/lib/coverage.functions";
 import { ANCHOR_WAIT_SECONDS, shouldHoldBroadcast, type MediaState } from "@/lib/broadcast";
-import { buildVoiceScript, FACT_LABEL, type Coverage } from "@/lib/coverage";
-import { DIALECTS, FORMATS, PRESETS, type CoverageFormat, type Dialect, type SceneId } from "@/lib/scenes";
+import { buildVoiceScript, FACT_LABEL, splitVoiceChunks, type Coverage, type CoverageLength } from "@/lib/coverage";
+import { mergeWav } from "@/lib/wav";
+import { DIALECTS, FORMATS, LENGTHS, PRESETS, type CoverageFormat, type Dialect, type SceneId } from "@/lib/scenes";
 
 type Search = { preset?: SceneId };
 
@@ -48,6 +49,7 @@ function Studio() {
   const [prompt, setPrompt] = useState(initial.prompt);
   const [format, setFormat] = useState<CoverageFormat>(initial.format);
   const [dialect, setDialect] = useState<Dialect>("najdi");
+  const [length, setLength] = useState<CoverageLength>("full");
   const [scene, setScene] = useState<SceneId>(initial.id);
   const [coverage, setCoverage] = useState<Coverage | null>(null);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
@@ -220,7 +222,7 @@ function Studio() {
     const gen = ++genRef.current;
     const t0 = performance.now();
     try {
-      const res = await runCoverage({ data: { prompt, format, dialect } });
+      const res = await runCoverage({ data: { prompt, format, dialect, length } });
       if ("error" in res) {
         toast.error(res.error);
         return;
@@ -230,7 +232,7 @@ function Studio() {
       setElapsed((performance.now() - t0) / 1000);
       setVoiceState("loading");
       setAnchorState("loading");
-      void voice(res.coverage, gen);
+      void voice(res.coverage, gen, length);
       void dressAnchor(res.coverage, gen);
     } catch {
       toast.error("تعذّر الاتصال، جرّب مرة ثانية.");
@@ -257,16 +259,32 @@ function Studio() {
     }
   }
 
-  async function voice(c: Coverage, gen: number) {
+  async function voice(c: Coverage, gen: number, len: CoverageLength) {
     try {
-      const res = await runVoice({ data: { script: buildVoiceScript(c) } });
-      if (gen !== genRef.current) return;
-      if ("error" in res) {
-        setVoiceState("error");
-        return;
+      const toBytes = (b64: string) => Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0));
+      if (len === "short") {
+        const res = await runVoice({ data: { script: buildVoiceScript(c) } });
+        if (gen !== genRef.current) return;
+        if ("error" in res) return setVoiceState("error");
+        setAudioUrl(URL.createObjectURL(new Blob([toBytes(res.audio)], { type: res.mime })));
+        return setVoiceState("ready");
       }
-      const bytes = Uint8Array.from(atob(res.audio), (ch) => ch.charCodeAt(0));
-      setAudioUrl(URL.createObjectURL(new Blob([bytes], { type: res.mime })));
+      // Full story: record every part (a few at a time), then join them into one track.
+      const chunks = splitVoiceChunks(c);
+      const clips: (Uint8Array | null)[] = new Array(chunks.length).fill(null);
+      let next = 0;
+      const worker = async () => {
+        while (next < chunks.length && gen === genRef.current) {
+          const i = next++;
+          let res = await runVoice({ data: { script: chunks[i]! } });
+          if ("error" in res) res = await runVoice({ data: { script: chunks[i]! } });
+          if ("error" in res) throw new Error(res.error);
+          clips[i] = toBytes(res.audio);
+        }
+      };
+      await Promise.all(Array.from({ length: Math.min(4, chunks.length) }, worker));
+      if (gen !== genRef.current) return;
+      setAudioUrl(URL.createObjectURL(mergeWav(clips.filter((x): x is Uint8Array => Boolean(x)))));
       setVoiceState("ready");
     } catch {
       if (gen === genRef.current) setVoiceState("error");
@@ -334,6 +352,7 @@ function Studio() {
               <Choice label="القالب" value={format} onChange={setFormat} options={FORMATS} />
               <Choice label="اللهجة" value={dialect} onChange={setDialect} options={DIALECTS} />
             </div>
+            <Choice label="مدة التغطية" value={length} onChange={setLength} options={LENGTHS} />
 
             <Button variant="hero" size="xl" className="w-full" onClick={generate} disabled={loading}>
               {loading ? <Loader2 className="animate-spin" /> : <Wand2 />}

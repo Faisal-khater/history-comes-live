@@ -1,6 +1,6 @@
 import { editImage, generateResponse, generateSpeech, GatewayError } from "@lovable.dev/ai-gateway";
 import { ANCHOR_FACE_BASE64, ANCHOR_FACE_MIME } from "./anchor-face.server";
-import { buildAnchorPrompt, coverageJsonSchema, coverageSchema, type AnchorLook, type Coverage, type CoverageInput } from "./coverage";
+import { buildAnchorPrompt, coverageJsonSchemaFor, FULL_SEGMENTS, coverageSchema, type AnchorLook, type Coverage, type CoverageInput } from "./coverage";
 
 const FORMAT_TEXT: Record<CoverageInput["format"], string> = {
   breaking: "نشرة أخبار عاجلة: المراسل يفتتح بخبر عاجل ثم يستضيف شاهد عيان ثم يختم",
@@ -13,7 +13,12 @@ const DIALECT_TEXT: Record<CoverageInput["dialect"], string> = {
   fusha: "العربية الفصحى الإعلامية السلسة",
 };
 
-const SYSTEM = `أنت "عكاظ AI"، غرفة أخبار توليدية عابرة للزمن. تحوّل الأحداث التاريخية والتراث السعودي والعربي إلى تغطية إخبارية حية قصيرة ومشوّقة لفيديو رأسي (Reels/TikTok) مدته أقل من دقيقة.
+const LENGTH_TEXT: Record<CoverageInput["length"], string> = {
+  short: "المدة: مقطع قصير أقل من دقيقة، 4 إلى 6 مقاطع قصيرة.",
+  full: `المدة: تغطية كاملة لا تقل عن 5 دقائق (حوالي 700 إلى 900 كلمة منطوقة). اروِ أحداث القصة كلها بالتسلسل من البداية للنهاية: الخلفية والأسباب، الشخصيات، كل مرحلة من مراحل الحدث، اللحظة الحاسمة، النتائج والأثر. من ${FULL_SEGMENTS.min} إلى ${FULL_SEGMENTS.max} مقطعاً، كل مقطع فقرة من 3 إلى 5 جمل. المذيع (reporter) يقود السرد في أغلب المقاطع، والشهود والشخصيات يتدخلون بين المراحل.`,
+};
+
+const SYSTEM = `أنت "عكاظ AI"، غرفة أخبار توليدية عابرة للزمن. تحوّل الأحداث التاريخية والتراث السعودي والعربي إلى تغطية إخبارية حية قصيرة ومشوّقة لفيديو رأسي (Reels/TikTok) .
 قواعد صارمة:
 - المراسل يتكلم وكأنه في قلب الحدث وقت وقوعه (زمن المضارع، "نحن الآن هنا...").
 - الدقة التاريخية أولاً: لا تخترع تواريخ أو أرقاماً أو أقوالاً منسوبة. إن لم تكن متأكداً فاجعل الشخصية متخيلة (شاهد عيان) واجعل المعلومة عامة.
@@ -32,10 +37,10 @@ export async function createCoverage(input: CoverageInput): Promise<{ coverage: 
       input: [
         {
           role: "user",
-          content: `الطلب: ${input.prompt}\nالقالب: ${FORMAT_TEXT[input.format]}\nاللغة: ${DIALECT_TEXT[input.dialect]}\nأعد JSON فقط حسب المخطط.`,
+          content: `الطلب: ${input.prompt}\nالقالب: ${FORMAT_TEXT[input.format]}\nاللغة: ${DIALECT_TEXT[input.dialect]}\n${LENGTH_TEXT[input.length]}\nأعد JSON فقط حسب المخطط.`,
         },
       ],
-      text: { format: { type: "json_schema", name: "okaz_coverage", strict: true, schema: coverageJsonSchema as unknown as Record<string, never> } },
+      text: { format: { type: "json_schema", name: "okaz_coverage", strict: true, schema: coverageJsonSchemaFor(input.length) as unknown as Record<string, never> } },
     });
     let text = "";
     for (const item of res.output ?? []) {

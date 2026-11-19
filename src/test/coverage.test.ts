@@ -35,3 +35,17 @@ describe("era anchor", () => {
     expect(shouldHoldBroadcast({ voice: "ready", anchor: "error", timedOut: false })).toBe(false);
   });
 });
+
+import { coverageJsonSchemaFor, splitVoiceChunks } from "@/lib/coverage";
+describe("full story length", () => {
+  it("asks for at least 18 segments so the story runs 5+ minutes", () => {
+    expect(coverageJsonSchemaFor("full").properties.segments.minItems).toBe(18);
+    expect(coverageJsonSchemaFor("short").properties.segments.maxItems).toBe(6);
+  });
+  it("voices every segment of the full story, nothing dropped", () => {
+    const segments = Array.from({ length: 20 }, (_, i) => ({ line: `${i}`.padEnd(300, "ب") }));
+    const chunks = splitVoiceChunks({ segments } as never);
+    expect(chunks.every((c) => c.length <= 850)).toBe(true);
+    expect(chunks.join(" ... ").split(" ... ").length).toBe(20);
+  });
+});

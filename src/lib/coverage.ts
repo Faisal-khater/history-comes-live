@@ -4,8 +4,10 @@ export const coverageInputSchema = z.object({
   prompt: z.string().trim().min(6, "اكتب وصفاً أطول قليلاً").max(400),
   format: z.enum(["breaking", "debate", "live"]),
   dialect: z.enum(["najdi", "hijazi", "fusha"]),
+  length: z.enum(["short", "full"]).default("short"),
 });
 export type CoverageInput = z.infer<typeof coverageInputSchema>;
+export type CoverageLength = CoverageInput["length"];
 
 export const coverageSchema = z.object({
   headline: z.string(),
@@ -115,6 +117,51 @@ export const coverageJsonSchema = {
     },
   },
 } as const;
+
+/** Full story mode: enough segments for a broadcast of at least five minutes. */
+export const FULL_SEGMENTS = { min: 18, max: 30 } as const;
+/** Spoken characters needed for ~5 minutes of Arabic narration (~14 chars/second). */
+export const FULL_MIN_CHARS = 4200;
+
+export function coverageJsonSchemaFor(length: CoverageLength) {
+  if (length === "short") return coverageJsonSchema;
+  const props = coverageJsonSchema.properties;
+  return {
+    ...coverageJsonSchema,
+    properties: {
+      ...props,
+      segments: {
+        ...props.segments,
+        minItems: FULL_SEGMENTS.min,
+        maxItems: FULL_SEGMENTS.max,
+        items: {
+          ...props.segments.items,
+          properties: {
+            ...props.segments.items.properties,
+            line: { type: "string", description: "فقرة كاملة على الهواء من 3 إلى 5 جمل (40 إلى 70 كلمة) تروي جزءاً من القصة" },
+          },
+        },
+      },
+    },
+  };
+}
+
+/** Splits the whole spoken story into voice-engine-sized pieces, keeping segments whole. */
+export function splitVoiceChunks(c: Pick<Coverage, "segments">, maxChars = 850): string[] {
+  const out: string[] = [];
+  let cur = "";
+  for (const s of c.segments) {
+    const piece = s.line.trim().slice(0, maxChars);
+    if (!piece) continue;
+    if (cur && cur.length + piece.length + 5 > maxChars) {
+      out.push(cur);
+      cur = "";
+    }
+    cur = cur ? `${cur} ... ${piece}` : piece;
+  }
+  if (cur) out.push(cur);
+  return out;
+}
 
 /** The spoken script sent to the voice engine, capped so audio stays short. */
 export function buildVoiceScript(c: Pick<Coverage, "segments">, maxChars = 700): string {

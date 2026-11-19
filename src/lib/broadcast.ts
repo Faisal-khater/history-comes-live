@@ -6,7 +6,7 @@ export const ANCHOR_MASTER_URL = anchorMaster.url;
 export type MediaState = "idle" | "loading" | "ready" | "error";
 
 /** Longest the broadcast waits for the era outfit before going live in the base look. */
-export const ANCHOR_WAIT_SECONDS = 120;
+export const ANCHOR_WAIT_SECONDS = 180;
 
 /**
  * The broadcast stays on the "getting ready" screen while the voice or the era

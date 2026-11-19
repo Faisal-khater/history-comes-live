@@ -28,6 +28,11 @@ export const FORMATS: { id: CoverageFormat; label: string }[] = [
   { id: "live", label: "بث مباشر تفاعلي" },
 ];
 
+export const LENGTHS: { id: "short" | "full"; label: string }[] = [
+  { id: "short", label: "مقطع قصير (أقل من دقيقة)" },
+  { id: "full", label: "القصة كاملة (5 دقائق+)" },
+];
+
 export const DIALECTS: { id: Dialect; label: string }[] = [
   { id: "najdi", label: "نجدية" },
   { id: "hijazi", label: "حجازية" },
