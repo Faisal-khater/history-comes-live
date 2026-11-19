@@ -16,7 +16,13 @@ describe("era anchor", () => {
     expect(prompt).toContain("Najdi wool thobe and white turban");
     expect(prompt).toContain("mud walls of Turaif");
     expect(prompt).toContain("identical face");
-    expect(prompt).toContain("including the head covering");
+    expect(prompt).toContain("head covering entirely");
+  });
+
+  it("never lets the era look fall back to a white thobe and red shemagh", () => {
+    const prompt = buildAnchorPrompt({ costume: "brown bisht", backdrop: "Diriyah" });
+    expect(prompt).toContain("must NOT wear a plain white thobe");
+    expect(prompt).toContain("must NOT wear a red-and-white checkered shemagh");
   });
 
   it("holds the broadcast until the outfit is ready", () => {

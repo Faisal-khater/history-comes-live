@@ -63,7 +63,7 @@ export const coverageJsonSchema = {
       properties: {
         costume: {
           type: "string",
-          description: "وصف دقيق بالإنجليزية (12 إلى 25 كلمة) لزي المذيع الكامل في هذا الزمن والمكان: نوع الثوب ولونه، غطاء الرأس المختلف عن الشماغ الأحمر الحديث، الحزام أو السلاح أو الإكسسوار المميز للحقبة",
+          description: "وصف بالإنجليزية (18 إلى 35 كلمة) لزي المذيع في هذا الزمن والمكان، يجب أن يختلف بوضوح من أول نظرة عن مذيع حديث بثوب أبيض وشماغ أحمر: لباس خارجي مميز للحقبة بألوان غالبة غير الأبيض (بشت أو دقلة أو فروة أو درع أو عباءة صوف)، تسريحة أو غطاء رأس الحقبة (جدايل، عصابة، عمامة، خوذة…) بغير الشماغ الأحمر، وقطعتان على الأقل من إكسسوارات الحقبة (سيف، خنجر، محزم رصاص، بندقية فتيل، رمح، دلة، قلم وقرطاس…)",
         },
         backdrop: {
           type: "string",
@@ -148,10 +148,12 @@ export type AnchorLook = z.infer<typeof anchorLookSchema>;
  */
 export function buildAnchorPrompt(a: AnchorLook): string {
   return [
-    "Keep the exact same person: identical face, identity, skin tone, beard and camera framing.",
-    `Completely replace his entire outfit, including the head covering, with authentic period attire: ${a.costume}.`,
-    "Remove every modern item: no red-checkered shemagh unless the period description asks for it, no white modern thobe, no lapel microphone, no modern desk.",
-    `Replace the whole background with: ${a.backdrop}.`,
-    "The change of clothes and setting must be obvious at first glance. Photorealistic vertical 9:16 portrait. No text, no logos, no watermarks. Do not alter the face.",
+    "Keep the exact same person: identical face, identity, skin tone and beard. Do not alter the face.",
+    "Transform him into a historical figure living in this era, like a costume drama still.",
+    `Dress him in this period outfit, replacing his clothes and head covering entirely: ${a.costume}.`,
+    "He must NOT wear a plain white thobe and must NOT wear a red-and-white checkered shemagh; no modern clothing, lapel microphone, desk or studio.",
+    "Show him from the waist up so the whole outfit and the period props are clearly visible.",
+    `Replace the whole background with an on-location scene: ${a.backdrop}.`,
+    "Cinematic natural light, rich period colours. The transformation must be dramatic and obvious at first glance. Photorealistic vertical 9:16 portrait. No text, no logos, no watermarks.",
   ].join(" ");
 }

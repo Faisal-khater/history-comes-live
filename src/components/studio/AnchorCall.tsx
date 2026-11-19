@@ -1,4 +1,5 @@
-import { Mic, MicOff, PhoneOff, Volume2 } from "lucide-react";
+import { useState } from "react";
+import { Loader2, Mic, MicOff, PhoneOff, Send, Volume2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { useLiveVoice } from "@/hooks/use-live-voice";
 
@@ -17,16 +18,27 @@ type Props = {
   lines: CallLine[];
   thinking: boolean;
   onStart: () => void;
+  onAsk: (question: string) => void;
+  asking: boolean;
 };
 
 function friendlyCallError(e: string) {
+  if (e === "unsupported_browser") return "المتصفح اللي فاتح منه ما يدعم المكالمات الصوتية. افتح الموقع في سفاري أو كروم مباشرة، أو اكتب سؤالك تحت.";
   if (/permission|notallowed|denied|microphone/i.test(e)) return "المتصفح ما سمح باستخدام المايك. اسمح للموقع بالمايك من إعدادات المتصفح ثم جرّب.";
   if (/network|media|ice|connect/i.test(e)) return "ما قدرنا نوصل صوتك للمذيع من هالشبكة. جرّب مرة ثانية أو بدّل الشبكة.";
-  return "تعذّر الاتصال بالمذيع. جرّب مرة ثانية.";
+  return "تعذّر الاتصال بالمذيع. جرّب مرة ثانية، أو اكتب سؤالك تحت ويرد عليك بصوته.";
 }
 
-export function AnchorCall({ voice, lines, thinking, onStart }: Props) {
+export function AnchorCall({ voice, lines, thinking, onStart, onAsk, asking }: Props) {
   const canStart = voice.status === "idle" || voice.status === "closed";
+  const [question, setQuestion] = useState("");
+  function submit(e: React.FormEvent) {
+    e.preventDefault();
+    const q = question.trim();
+    if (q.length < 2 || asking) return;
+    onAsk(q);
+    setQuestion("");
+  }
   return (
     <div className="panel mt-4 p-4">
       <div className="mb-3 flex items-center justify-between">
@@ -38,7 +50,7 @@ export function AnchorCall({ voice, lines, thinking, onStart }: Props) {
         </span>
       </div>
       {/* the call's audio element stays mounted for the whole call */}
-      <audio ref={voice.audioRef} className="hidden" />
+      <audio ref={voice.audioRef} className="hidden" autoPlay playsInline />
 
       {canStart ? (
         <Button variant="hero" className="w-full" onClick={onStart}>
@@ -67,6 +79,9 @@ export function AnchorCall({ voice, lines, thinking, onStart }: Props) {
       {voice.error && (
         <p role="alert" data-detail={voice.error} className="mt-2 text-xs text-live">
           {friendlyCallError(voice.error)}
+          <span className="mt-0.5 block font-mono text-[10px] text-muted-foreground" dir="ltr">
+            {voice.error}
+          </span>
         </p>
       )}
 
@@ -83,7 +98,23 @@ export function AnchorCall({ voice, lines, thinking, onStart }: Props) {
           ))}
         </ol>
       )}
-      {thinking && <p className="mt-2 text-xs text-sand">المذيع يتأكد من الأرشيف…</p>}
+      {(thinking || asking) && <p className="mt-2 text-xs text-sand">المذيع يتأكد من الأرشيف…</p>}
+
+      {canStart && (
+        <form onSubmit={submit} className="mt-3 flex gap-2">
+          <input
+            value={question}
+            onChange={(e) => setQuestion(e.target.value)}
+            maxLength={500}
+            placeholder="أو اكتب سؤالك للمذيع…"
+            aria-label="سؤالك للمذيع"
+            className="h-10 min-w-0 flex-1 rounded-xl border border-border bg-ink/60 px-3 text-sm outline-none focus:border-primary"
+          />
+          <Button type="submit" size="icon" variant="secondary" disabled={asking || question.trim().length < 2} aria-label="أرسل السؤال">
+            {asking ? <Loader2 className="animate-spin" /> : <Send className="rtl:-scale-x-100" />}
+          </Button>
+        </form>
+      )}
       {canStart && lines.length === 0 && (
         <p className="mt-3 text-xs text-muted-foreground">
           المذيع يعرف التغطية اللي قدامك، ويرد عليك بلهجة سعودية بيضاء. تقدر تقاطعه في أي وقت.

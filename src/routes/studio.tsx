@@ -9,7 +9,7 @@ import { Logo } from "@/components/site/Logo";
 import { BroadcastPlayer } from "@/components/studio/BroadcastPlayer";
 import { AnchorCall, type CallLine } from "@/components/studio/AnchorCall";
 import { useLiveVoice, type LiveEvent } from "@/hooks/use-live-voice";
-import { generateAnchor, generateCoverage, generateVoice } from "@/lib/coverage.functions";
+import { askAnchor, generateAnchor, generateCoverage, generateVoice } from "@/lib/coverage.functions";
 import { ANCHOR_WAIT_SECONDS, shouldHoldBroadcast, type MediaState } from "@/lib/broadcast";
 import { buildVoiceScript, FACT_LABEL, type Coverage } from "@/lib/coverage";
 import { DIALECTS, FORMATS, PRESETS, type CoverageFormat, type Dialect, type SceneId } from "@/lib/scenes";
@@ -66,6 +66,7 @@ function Studio() {
   const runCoverage = useServerFn(generateCoverage);
   const runVoice = useServerFn(generateVoice);
   const runAnchor = useServerFn(generateAnchor);
+  const runAsk = useServerFn(askAnchor);
 
   // Live mic call with the anchor.
   const [callLines, setCallLines] = useState<CallLine[]>([]);
@@ -97,12 +98,17 @@ function Studio() {
       }
     },
   });
-  const calling = voiceCall.status === "connecting" || voiceCall.status === "connected";
+  // Typed questions: the anchor answers on screen with his voice.
+  const [asking, setAsking] = useState(false);
+  const [answerPlaying, setAnswerPlaying] = useState(false);
+  const answerAudio = useRef<HTMLAudioElement | null>(null);
+  useEffect(() => () => answerAudio.current?.pause(), []);
+
+  const calling = voiceCall.status === "connecting" || voiceCall.status === "connected" || answerPlaying;
   const callCaption = [...callLines].reverse().find((l) => l.role === "assistant")?.text.slice(-160) ?? "";
 
-  function startCall() {
-    setCallLines([]);
-    const ctx = coverage
+  function callContext() {
+    return coverage
       ? [
           `العنوان: ${coverage.headline}`,
           `الزمن والمكان: ${coverage.era} — ${coverage.location}`,
@@ -113,7 +119,52 @@ function Studio() {
           ...coverage.facts.map((f) => `[${FACT_LABEL[f.status]}] ${f.claim} — ${f.note}`),
         ].join("\n")
       : `المتصل كتب هذا الحدث: ${prompt}`;
-    voiceCall.start(ctx);
+  }
+
+  function startCall() {
+    answerAudio.current?.pause();
+    setAnswerPlaying(false);
+    setCallLines([]);
+    voiceCall.start(callContext());
+  }
+
+  async function ask(question: string) {
+    if (asking) return;
+    // Created inside the tap so phones allow the answer to play.
+    const audio = answerAudio.current ?? new Audio();
+    answerAudio.current = audio;
+    audio.pause();
+    const history = callLines.slice(-8);
+    setCallLines((prev) => [...prev, { role: "user", text: question }]);
+    setAsking(true);
+    try {
+      const res = await runAsk({ data: { question, context: callContext().slice(0, 3000), history } });
+      if ("error" in res) {
+        toast.error(res.error);
+        return;
+      }
+      setCallLines((prev) => [...prev, { role: "assistant", text: res.answer }]);
+      if (res.audio) {
+        const bytes = Uint8Array.from(atob(res.audio), (ch) => ch.charCodeAt(0));
+        const url = URL.createObjectURL(new Blob([bytes], { type: res.mime }));
+        audio.src = url;
+        audio.onended = audio.onerror = () => {
+          setAnswerPlaying(false);
+          setCallSpeaking(false);
+          URL.revokeObjectURL(url);
+        };
+        setAnswerPlaying(true);
+        setCallSpeaking(true);
+        await audio.play().catch(() => {
+          setAnswerPlaying(false);
+          setCallSpeaking(false);
+        });
+      }
+    } catch {
+      toast.error("تعذّر وصول سؤالك للمذيع، جرّب مرة ثانية.");
+    } finally {
+      setAsking(false);
+    }
   }
   const holding = Boolean(coverage) && shouldHoldBroadcast({ voice: voiceState, anchor: anchorState, timedOut: waitedOut });
 
@@ -416,7 +467,14 @@ function Studio() {
               idleLabel={loading ? "جارٍ تجهيز البث…" : undefined}
             />
             <p className="mt-3 text-center text-xs text-muted-foreground">معاينة فيديو رأسي 9:16 — Reels / TikTok</p>
-            <AnchorCall voice={voiceCall} lines={callLines} thinking={callThinking} onStart={startCall} />
+            <AnchorCall
+              voice={voiceCall}
+              lines={callLines}
+              thinking={callThinking}
+              onStart={startCall}
+              onAsk={(q) => void ask(q)}
+              asking={asking}
+            />
           </div>
         </aside>
       </main>

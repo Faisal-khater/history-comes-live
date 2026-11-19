@@ -90,7 +90,9 @@ export function useLiveVoice(
           }));
         } else if (event.type === "app.playback.blocked" || event.type === "app.playback.resumed") {
           setCall((previous) => ({ ...previous, playbackBlocked: event.type === "app.playback.blocked" }));
-        } else if (["app.error", "gateway.error", "error"].includes(event.type)) {
+        } else if (event.type === "app.error" || event.type === "gateway.error") {
+          // Non-fatal provider "error" events (e.g. a rejected command) don't end the call.
+          console.warn("Live call error", event.error?.message ?? event.type);
           setCall((previous) => ({ ...previous, error: event.error?.message ?? "Voice request failed." }));
         }
         try {
@@ -282,7 +284,7 @@ function createLiveVoice(options: LiveOptions) {
     if (connection.iceGatheringState === "complete") return;
     await new Promise<void>((resolve, reject) => {
       // Some networks never report "complete"; send the offer anyway and let ICE keep checking.
-      const timeout = setTimeout(() => finish(), 4_000);
+      const timeout = setTimeout(() => finish(), 8_000);
       function finish(error?: Error) {
         clearTimeout(timeout);
         connection.removeEventListener("icegatheringstatechange", changed);
@@ -304,6 +306,12 @@ function createLiveVoice(options: LiveOptions) {
     state = "starting";
     window.addEventListener("pagehide", stop);
     try {
+      if (!navigator.mediaDevices?.getUserMedia || typeof RTCPeerConnection === "undefined") {
+        throw new Error("unsupported_browser");
+      }
+      // Unlock audio playback inside the user's tap (iOS Safari blocks it later).
+      options.audio.muted = false;
+      void options.audio.play().catch(() => {});
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true },
       });
@@ -312,7 +320,7 @@ function createLiveVoice(options: LiveOptions) {
         stream.getTracks().forEach((track) => track.stop());
         return;
       }
-      const connection = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.l.google.com:19302" }] });
+      const connection = new RTCPeerConnection();
       peer = connection;
       for (const track of stream.getAudioTracks()) {
         track.enabled = !muted;

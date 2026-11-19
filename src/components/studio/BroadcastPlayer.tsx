@@ -200,7 +200,7 @@ export function BroadcastPlayer({ coverage, scene, audioUrl, anchorUrl, holding,
       </div>
 
       {/* idle / preparing */}
-      {!coverage && (
+      {!coverage && !calling && (
         <div className="absolute inset-x-0 bottom-0 p-6 text-center">
           <div className="mx-auto mb-3 grid size-14 place-items-center rounded-full border border-primary/50 bg-ink/60 backdrop-blur">
             {idleLabel ? <Loader2 className="size-6 animate-spin text-primary" /> : <Play className="size-6 text-primary" />}
