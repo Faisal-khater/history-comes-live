@@ -207,3 +207,24 @@
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }
 }
+
+/* Anchor lip sync: --mouth (0..1) is written every frame from the live voice loudness. */
+.anchor-face { --mouth: 0; }
+.anchor-mouth {
+  position: absolute;
+  left: 46.6%;
+  width: 6.8%;
+  top: 34.55%;
+  height: calc(0.1% + var(--mouth) * 1.05%);
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 35%, oklch(0.28 0.06 20), oklch(0.12 0.02 20) 70%);
+  box-shadow: 0 0 3px 1px oklch(0.2 0.03 20 / 0.6);
+  opacity: min(1, calc(var(--mouth) * 4));
+}
+.anchor-jaw {
+  position: absolute;
+  inset: 0;
+  clip-path: inset(34.8% 42.5% 61.2% 42.5% round 1% 1% 45% 45%);
+  transform: translate3d(0, calc(var(--mouth) * 1.05%), 0);
+  will-change: transform;
+}

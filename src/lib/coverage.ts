@@ -149,6 +149,7 @@ export type AnchorLook = z.infer<typeof anchorLookSchema>;
 export function buildAnchorPrompt(a: AnchorLook): string {
   return [
     "Keep the exact same person: identical face, identity, skin tone and beard. Do not alter the face.",
+    "Keep the exact same camera framing, head size and head position as the reference image (face centered, mouth at the same spot), with the mouth closed and lips relaxed.",
     "Transform him into a historical figure living in this era, like a costume drama still.",
     `Dress him in this period outfit, replacing his clothes and head covering entirely: ${a.costume}.`,
     "He must NOT wear a plain white thobe and must NOT wear a red-and-white checkered shemagh; no modern clothing, lapel microphone, desk or studio.",

@@ -3,6 +3,7 @@ import { Check, Loader2, Pause, Play, RotateCcw, Volume2, VolumeX } from "lucide
 import type { Coverage } from "@/lib/coverage";
 import { SCENES, type SceneId } from "@/lib/scenes";
 import { ANCHOR_MASTER_URL, type MediaState } from "@/lib/broadcast";
+import { useMouthSync } from "@/hooks/use-mouth-sync";
 
 const ROLE_LABEL: Record<Coverage["segments"][number]["role"], string> = {
   reporter: "مذيع عكاظ AI",
@@ -27,9 +28,12 @@ type Props = {
   idleLabel?: string | undefined;
   /** A live mic call with the anchor is on: pause the broadcast and keep him full-frame. */
   call?: { active: boolean; speaking: boolean; caption: string };
+  /** The live call's audio element, so his lips follow his voice on the call too. */
+  callAudioRef?: React.RefObject<HTMLAudioElement | null>;
 };
 
-export function BroadcastPlayer({ coverage, scene, audioUrl, anchorUrl, holding, prep, idleLabel, call }: Props) {
+export function BroadcastPlayer({ coverage, scene, audioUrl, anchorUrl, holding, prep, idleLabel, call, callAudioRef }: Props) {
+  const faceRef = useRef<HTMLDivElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
@@ -129,6 +133,11 @@ export function BroadcastPlayer({ coverage, scene, audioUrl, anchorUrl, holding,
   const anchorFull = calling || !live || !current || current.role === "reporter" || ended;
   const anchorSpeaking = calling ? Boolean(call?.speaking) : live && playing && current?.role === "reporter";
   const showEra = Boolean(anchorUrl && eraLoaded);
+  useMouthSync({
+    target: faceRef,
+    speaking: anchorSpeaking,
+    getAudio: () => (calling ? (callAudioRef?.current ?? null) : withAudioRef.current ? audioRef.current : null),
+  });
   const bg = SCENES[coverage?.scene ?? scene].image;
 
   const anchorLayer = (cls: string) => (
@@ -153,7 +162,12 @@ export function BroadcastPlayer({ coverage, scene, audioUrl, anchorUrl, holding,
       {/* full-frame anchor */}
       <div className={`absolute inset-0 transition-opacity duration-700 ${anchorFull ? "opacity-100" : "opacity-0"}`}>
         <div className="absolute inset-0 animate-kenburns">
-          <div className={`absolute inset-0 origin-[50%_35%] ${anchorSpeaking ? "animate-talk" : "animate-breathe"}`}>{anchorLayer("object-[50%_20%]")}</div>
+          <div ref={faceRef} className={`anchor-face absolute inset-0 origin-[50%_35%] ${anchorSpeaking ? "animate-talk" : "animate-breathe"}`}>
+            {anchorLayer("object-[50%_20%]")}
+            {/* lip sync: dark mouth opening + the chin/lower lip dropping with the voice */}
+            <div aria-hidden className="anchor-mouth" />
+            <div aria-hidden className="anchor-jaw">{anchorLayer("object-[50%_20%]")}</div>
+          </div>
         </div>
       </div>
 

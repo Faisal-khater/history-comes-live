@@ -464,6 +464,7 @@ function Studio() {
               holding={holding}
               prep={{ voice: voiceState, anchor: anchorState }}
               call={{ active: calling, speaking: callSpeaking, caption: callCaption }}
+              callAudioRef={voiceCall.audioRef}
               idleLabel={loading ? "جارٍ تجهيز البث…" : undefined}
             />
             <p className="mt-3 text-center text-xs text-muted-foreground">معاينة فيديو رأسي 9:16 — Reels / TikTok</p>
