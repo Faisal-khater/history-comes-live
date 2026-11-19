@@ -42,8 +42,19 @@ export function BroadcastPlayer({ coverage, scene, audioUrl, anchorUrl, holding,
   const startRef = useRef<number>(0);
   const rafRef = useRef<number | null>(null);
   const withAudioRef = useRef(false); // which clock the current playback follows
+  // Wardrobe: every era outfit made this session, so each can be previewed and tuned before going live.
+  const [wardrobe, setWardrobe] = useState<{ era: string; url: string }[]>([]);
+  useEffect(() => {
+    if (!anchorUrl || !coverage) return;
+    setWardrobe((w) => (w.some((o) => o.url === anchorUrl) ? w : [...w.filter((o) => o.era !== coverage.era), { era: coverage.era, url: anchorUrl }]));
+    setPick(undefined);
+  }, [anchorUrl, coverage]);
+  // undefined = follow the current coverage; null = base look; string = a wardrobe outfit url
+  const [pick, setPick] = useState<string | null | undefined>(undefined);
+  const viewUrl = pick === undefined ? anchorUrl : pick;
+  const viewEra = viewUrl ? (wardrobe.find((o) => o.url === viewUrl)?.era ?? coverage?.era ?? "base") : "base";
   // Per-outfit mouth calibration (face centre x, mouth y, size), saved on this device per era.
-  const fitKey = `okaz-mouth-fit:${anchorUrl && coverage ? coverage.era : "base"}`;
+  const fitKey = `okaz-mouth-fit:${viewEra}`;
   const [fit, setFit] = useState<MouthFit>(DEFAULT_FIT);
   const [tuning, setTuning] = useState(false);
   const [previewTalk, setPreviewTalk] = useState(false);
@@ -75,19 +86,19 @@ export function BroadcastPlayer({ coverage, scene, audioUrl, anchorUrl, holding,
   }, [segments]);
   const silentTotal = useMemo(() => segments.reduce((a, s) => a + silentDuration(s.line), 0), [segments]);
 
-  useEffect(() => setEraLoaded(false), [anchorUrl]);
+  useEffect(() => setEraLoaded(false), [viewUrl]);
 
   // Go live once the coverage is in and nothing is being held back.
   useEffect(() => {
     stop();
     setProgress(0);
-    if (coverage && !holding) {
+    if (coverage && !holding && !previewTalk) {
       const t = setTimeout(() => play(0), 900);
       return () => clearTimeout(t);
     }
     return undefined;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [coverage, holding]);
+  }, [coverage, holding, previewTalk]);
 
   useEffect(() => () => stop(), []);
   const calling = Boolean(call?.active);
@@ -151,7 +162,7 @@ export function BroadcastPlayer({ coverage, scene, audioUrl, anchorUrl, holding,
   // The anchor fills the frame when he speaks (and before going live); guests get the scene with him in a corner window.
   const anchorFull = previewTalk || calling || !live || !current || current.role === "reporter" || ended;
   const anchorSpeaking = previewTalk ? true : calling ? Boolean(call?.speaking) : live && playing && current?.role === "reporter";
-  const showEra = Boolean(anchorUrl && eraLoaded);
+  const showEra = Boolean(viewUrl && eraLoaded);
   useMouthSync({
     target: faceRef,
     speaking: anchorSpeaking,
@@ -162,11 +173,11 @@ export function BroadcastPlayer({ coverage, scene, audioUrl, anchorUrl, holding,
   const anchorLayer = (cls: string) => (
     <>
       <img src={ANCHOR_MASTER_URL} alt="مذيع عكاظ AI" className={`absolute inset-0 h-full w-full object-cover ${cls}`} />
-      {anchorUrl && (
+      {viewUrl && (
         <img
-          key={anchorUrl}
-          src={anchorUrl}
-          alt={coverage ? `المذيع بزي ${coverage.era}` : ""}
+          key={viewUrl}
+          src={viewUrl}
+          alt={viewEra !== "base" ? `المذيع بزي ${viewEra}` : ""}
           onLoad={() => setEraLoaded(true)}
           className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-[1600ms] ${cls} ${showEra ? "opacity-100" : "opacity-0"}`}
         />
@@ -256,7 +267,7 @@ export function BroadcastPlayer({ coverage, scene, audioUrl, anchorUrl, holding,
         </div>
       )}
 
-      {!calling && coverage && holding && (
+      {!calling && coverage && holding && !previewTalk && (
         <div className="absolute inset-x-4 bottom-6 animate-rise rounded-2xl bg-ink/80 p-4 backdrop-blur">
           <p className="font-display text-base">المذيع يستعد للبث…</p>
           <p className="mt-0.5 text-xs text-sand">يرتدي زي {coverage.era}</p>
@@ -265,6 +276,13 @@ export function BroadcastPlayer({ coverage, scene, audioUrl, anchorUrl, holding,
             <PrepItem state={prep.anchor} label="زي الحقبة وخلفية الاستوديو" fallback="(بالزي الأساسي)" />
             <PrepItem state={prep.voice} label="صوت المذيع" fallback="(بالنص فقط)" />
           </ul>
+        </div>
+      )}
+
+      {!calling && previewTalk && (
+        <div className="absolute inset-x-4 bottom-6 rounded-2xl bg-ink/80 p-3 text-center backdrop-blur">
+          <p className="text-sm font-semibold">معاينة: {viewEra === "base" ? "الزي الأساسي" : `زي ${viewEra}`}</p>
+          <p className="mt-0.5 text-[11px] text-sand">{coverage ? "التغطية تنتظر حتى توقف المعاينة" : "اضبط الفم من الأسفل"}</p>
         </div>
       )}
 
@@ -364,6 +382,7 @@ export function BroadcastPlayer({ coverage, scene, audioUrl, anchorUrl, holding,
           onClick={() => {
             const on = !previewTalk;
             if (on) stop();
+            else setPick(undefined);
             setPreviewTalk(on);
           }}
           className={`flex flex-1 items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${previewTalk ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card hover:border-primary/60"}`}
@@ -379,10 +398,32 @@ export function BroadcastPlayer({ coverage, scene, audioUrl, anchorUrl, holding,
           <SlidersHorizontal className="size-3.5" /> ضبط الفم
         </button>
       </div>
+      {(previewTalk || tuning) && (wardrobe.length > 0) && (
+        <div className="mt-2 flex gap-1.5 overflow-x-auto pb-1 text-xs">
+          {[{ era: "base", url: null as string | null }, ...wardrobe].map((o) => {
+            const on = (viewUrl ?? null) === o.url;
+            return (
+              <button
+                key={o.url ?? "base"}
+                type="button"
+                onClick={() => {
+                  setPick(o.url);
+                  setPreviewTalk(true);
+                  stop();
+                }}
+                className={`flex shrink-0 items-center gap-1.5 rounded-lg border px-2 py-1 ${on ? "border-primary text-primary" : "border-border bg-card"}`}
+              >
+                <img src={o.url ?? ANCHOR_MASTER_URL} alt="" className="size-7 rounded-md object-cover object-top" />
+                {o.era === "base" ? "الأساسي" : o.era}
+              </button>
+            );
+          })}
+        </div>
+      )}
       {tuning && (
         <div className="mt-2 space-y-2.5 rounded-xl border border-border bg-card p-3 text-xs">
           <p className="text-muted-foreground">
-            ضبط فم المذيع {anchorUrl && coverage ? `لزي ${coverage.era}` : "لزيه الأساسي"} — يُحفظ لهذا الزي تلقائيًا.
+            ضبط فم المذيع {viewEra !== "base" ? `لزي ${viewEra}` : "لزيه الأساسي"} — يُحفظ لهذا الزي تلقائيًا.
           </p>
           <FitSlider label="يمين / يسار" min={40} max={60} step={0.1} value={fit.x} onChange={(x) => updateFit({ ...fit, x })} />
           <FitSlider label="أعلى / أسفل" min={28} max={42} step={0.1} value={fit.y} onChange={(y) => updateFit({ ...fit, y })} />

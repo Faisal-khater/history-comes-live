@@ -178,9 +178,7 @@ function Studio() {
     if (audioUrl) URL.revokeObjectURL(audioUrl);
   }, [audioUrl]);
 
-  useEffect(() => () => {
-    if (anchorUrl) URL.revokeObjectURL(anchorUrl);
-  }, [anchorUrl]);
+  // Outfit URLs are kept for the session so the player's wardrobe preview can reuse them.
 
   // Don't keep the audience waiting forever on the outfit: go live in the base look.
   useEffect(() => {
