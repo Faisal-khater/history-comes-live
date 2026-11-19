@@ -89,7 +89,7 @@ function Hero() {
         <div className="max-w-2xl animate-rise">
           <span className="panel mb-6 inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-xs font-medium text-primary">
             <span className="size-2 rounded-full bg-live animate-pulse-live" />
-            معسكر الابتكار الإعلامي | Saudi MIB 2027
+            غرفة أخبار توليدية بالذكاء الاصطناعي
           </span>
           <h1 className="text-5xl font-bold leading-[1.15] md:text-7xl">
             عكاظ <span className="text-signal">AI</span>
@@ -408,7 +408,7 @@ function Roadmap() {
   return (
     <section id="roadmap" className="scroll-mt-16 border-t border-border/60 bg-grid">
       <div className="mx-auto max-w-6xl px-5 py-20 md:py-28">
-        <SectionHead kicker="08 — مراحل المعسكر" title="من الفكرة إلى يوم العرض" />
+        <SectionHead kicker="08 — مراحل المشروع" title="من الفكرة إلى يوم العرض" />
         <ol className="relative grid gap-5 md:grid-cols-3">
           {phases.map((p, i) => (
             <li key={p.title} className={`panel p-7 ${i === 1 ? "shadow-glow" : ""}`}>

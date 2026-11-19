@@ -19,6 +19,12 @@ type Props = {
   onStart: () => void;
 };
 
+function friendlyCallError(e: string) {
+  if (/permission|notallowed|denied|microphone/i.test(e)) return "المتصفح ما سمح باستخدام المايك. اسمح للموقع بالمايك من إعدادات المتصفح ثم جرّب.";
+  if (/network|media|ice|connect/i.test(e)) return "ما قدرنا نوصل صوتك للمذيع من هالشبكة. جرّب مرة ثانية أو بدّل الشبكة.";
+  return "تعذّر الاتصال بالمذيع. جرّب مرة ثانية.";
+}
+
 export function AnchorCall({ voice, lines, thinking, onStart }: Props) {
   const canStart = voice.status === "idle" || voice.status === "closed";
   return (
@@ -60,7 +66,7 @@ export function AnchorCall({ voice, lines, thinking, onStart }: Props) {
       )}
       {voice.error && (
         <p role="alert" data-detail={voice.error} className="mt-2 text-xs text-live">
-          تعذّر الاتصال بالمذيع. جرّب مرة ثانية.
+          {friendlyCallError(voice.error)}
         </p>
       )}
 

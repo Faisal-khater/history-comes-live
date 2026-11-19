@@ -137,8 +137,8 @@ export const FACT_LABEL: Record<Coverage["facts"][number]["status"], string> = {
 
 /** The era look the anchor is re-dressed in for each broadcast. */
 export const anchorLookSchema = z.object({
-  costume: z.string().trim().min(3).max(220),
-  backdrop: z.string().trim().min(3).max(220),
+  costume: z.string().trim().min(3).max(400),
+  backdrop: z.string().trim().min(3).max(400),
 });
 export type AnchorLook = z.infer<typeof anchorLookSchema>;
 

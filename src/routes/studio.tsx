@@ -192,7 +192,9 @@ function Studio() {
 
   async function dressAnchor(c: Coverage, gen: number) {
     try {
-      const res = await runAnchor({ data: { costume: c.anchor.costume.slice(0, 220), backdrop: c.anchor.backdrop.slice(0, 220) } });
+      const look = { costume: c.anchor.costume.slice(0, 400), backdrop: c.anchor.backdrop.slice(0, 400) };
+      let res = await runAnchor({ data: look });
+      if ("error" in res && gen === genRef.current) res = await runAnchor({ data: look }); // one retry
       if (gen !== genRef.current) return;
       if ("error" in res) {
         setAnchorState("error");

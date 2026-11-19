@@ -515,6 +515,7 @@ export function bindLiveConnection(
         if (typeof event.context === "string" && event.context.trim()) broadcastContext = event.context.slice(0, 2500);
         execution.waitUntil(
           startSession(event.sdp).catch((error) => {
+            console.error("live startSession failed", error);
             if (!closing)
               emit({
                 type: "app.error",
