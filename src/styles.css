@@ -236,7 +236,6 @@
     translate3d(calc(var(--tilt) * 0.5%), calc(var(--nod) * 0.8% - var(--talk) * 0.3%), 0)
     rotate(calc(var(--tilt) * 1.4deg))
     scale(calc(1.01 + var(--talk) * 0.008 + var(--mouth) * 0.004));
-  transition: transform 90ms linear;
 }
 .anchor-brows {
   position: absolute;

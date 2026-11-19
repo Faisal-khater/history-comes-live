@@ -24,6 +24,7 @@ export function useMouthSync(opts: {
     let nod = 0, brow = 0, hand = 0, handSide = 1;
     let lastPeak = 0, lastLoud = 0, lastGesture = 0;
     let buf: Uint8Array<ArrayBuffer> | null = null;
+    let peak = 0.08, floor = 0.02, sylStart = 0, sylEnd = 0, sylAmp = 0;
 
     function analyserFor(audio: HTMLAudioElement): AnalyserNode | null {
       try {
@@ -33,8 +34,8 @@ export function useMouthSync(opts: {
         const hit = sources.current.get(key);
         if (hit) return hit.analyser;
         const analyser = ctx.createAnalyser();
-        analyser.fftSize = 512;
-        analyser.smoothingTimeConstant = 0.35;
+        analyser.fftSize = 1024;
+        analyser.smoothingTimeConstant = 0.2;
         let node: AudioNode;
         if (audio.srcObject instanceof MediaStream) {
           if (!audio.srcObject.getAudioTracks().length) return null;
@@ -61,22 +62,32 @@ export function useMouthSync(opts: {
         const analyser = audio && !audio.paused ? analyserFor(audio) : null;
         let measured = -1;
         if (analyser) {
-          if (!buf || buf.length !== analyser.fftSize) buf = new Uint8Array(analyser.fftSize);
-          analyser.getByteTimeDomainData(buf);
+          // Energy in the speech band only (~250–3500 Hz), so breath/hiss don't move the lips.
+          if (!buf || buf.length !== analyser.frequencyBinCount) buf = new Uint8Array(analyser.frequencyBinCount);
+          analyser.getByteFrequencyData(buf);
+          const hz = analyser.context.sampleRate / analyser.fftSize;
+          const lo = Math.max(1, Math.floor(250 / hz)), hi = Math.min(buf.length - 1, Math.ceil(3500 / hz));
           let sum = 0;
-          for (let i = 0; i < buf.length; i++) {
-            const v = (buf[i]! - 128) / 128;
-            sum += v * v;
-          }
-          measured = Math.min(1, Math.sqrt(sum / buf.length) * 6);
+          for (let i = lo; i <= hi; i++) sum += buf[i]!;
+          const raw = sum / ((hi - lo + 1) * 255);
+          // Adaptive range: follow the loudest recent speech so quiet and loud voices both use the full mouth.
+          peak = Math.max(raw, peak * 0.995, 0.08);
+          floor = raw < floor ? raw : floor + (raw - floor) * 0.002;
+          const n = (raw - floor * 1.15) / (peak - floor * 1.15 || 1);
+          measured = n < 0.12 ? 0 : Math.min(1, Math.pow(n, 0.8) * 1.1);
         }
-        // Silent timeline or unreadable stream: syllable-like flapping.
-        goal =
-          measured >= 0
-            ? measured < 0.08 ? 0 : measured
-            : Math.max(0, Math.sin(t / 95) * 0.5 + Math.sin(t / 37) * 0.35 + 0.15);
+        // Silent timeline or unreadable stream: syllable-like opening/closing (~5 per second).
+        if (measured < 0) {
+          if (t >= sylEnd) {
+            sylStart = t;
+            sylEnd = t + 140 + Math.random() * 130;
+            sylAmp = Math.random() < 0.12 ? 0 : 0.45 + Math.random() * 0.55;
+          }
+          measured = sylAmp * Math.sin(Math.PI * Math.min(1, (t - sylStart) / (sylEnd - sylStart)));
+        }
+        goal = measured;
       }
-      level += (goal - level) * (goal > level ? 0.55 : 0.3);
+      level += (goal - level) * (goal > level ? 0.7 : 0.45);
       env += (level - env) * 0.04;
       talk += ((speaking ? 1 : 0) - talk) * 0.05;
       // Emphasis: a syllable clearly louder than the running speech -> nod + raised brows.
