@@ -34,3 +34,5 @@ use the editor.
 - The coverage JSON contract is defined once in `src/lib/coverage.ts` (zod + strict JSON schema mirror); change both together so model output stays parseable.
 - Scene backgrounds are keyed by `SceneId` in `src/lib/scenes.ts`; the model picks a scene from that enum, so adding a scene means adding an image and extending the enum.
 - The app is Arabic RTL (`<html lang="ar" dir="rtl">`) with a dark-only theme in `src/styles.css`; no light mode.
+- The anchor's identity is one master portrait (`src/lib/anchor-face.server.ts` for edits, `src/assets/anchor-master.jpg.asset.json` for display); era looks are always image edits of that master, never fresh generations — keeps the same face across broadcasts.
+- The player holds on a prep screen until voice and era outfit settle (rule in `src/lib/broadcast.ts`, with a timeout fallback to the base look) so the anchor appears already dressed.

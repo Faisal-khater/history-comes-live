@@ -2,12 +2,13 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { ArrowRight, Check, Copy, Loader2, Mic, ShieldCheck, Sparkles, Timer, Wand2 } from "lucide-react";
+import { ArrowRight, Check, Copy, Loader2, Mic, Shirt, ShieldCheck, Sparkles, Timer, Wand2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Logo } from "@/components/site/Logo";
 import { BroadcastPlayer } from "@/components/studio/BroadcastPlayer";
-import { generateCoverage, generateVoice } from "@/lib/coverage.functions";
+import { generateAnchor, generateCoverage, generateVoice } from "@/lib/coverage.functions";
+import { ANCHOR_WAIT_SECONDS, shouldHoldBroadcast, type MediaState } from "@/lib/broadcast";
 import { buildVoiceScript, FACT_LABEL, type Coverage } from "@/lib/coverage";
 import { DIALECTS, FORMATS, PRESETS, type CoverageFormat, type Dialect, type SceneId } from "@/lib/scenes";
 
@@ -49,7 +50,11 @@ function Studio() {
   const [coverage, setCoverage] = useState<Coverage | null>(null);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [voiceState, setVoiceState] = useState<"idle" | "loading" | "ready" | "error">("idle");
+  const [voiceState, setVoiceState] = useState<MediaState>("idle");
+  const [anchorUrl, setAnchorUrl] = useState<string | null>(null);
+  const [anchorState, setAnchorState] = useState<MediaState>("idle");
+  const [waitedOut, setWaitedOut] = useState(false);
+  const genRef = useRef(0); // ignores voice/outfit replies from an older generation
   const [step, setStep] = useState(0);
   const [elapsed, setElapsed] = useState<number | null>(null);
   const [vote, setVote] = useState<number | null>(null);
@@ -58,6 +63,8 @@ function Studio() {
 
   const runCoverage = useServerFn(generateCoverage);
   const runVoice = useServerFn(generateVoice);
+  const runAnchor = useServerFn(generateAnchor);
+  const holding = Boolean(coverage) && shouldHoldBroadcast({ voice: voiceState, anchor: anchorState, timedOut: waitedOut });
 
   useEffect(() => {
     if (!loading) return;
@@ -68,6 +75,17 @@ function Studio() {
   useEffect(() => () => {
     if (audioUrl) URL.revokeObjectURL(audioUrl);
   }, [audioUrl]);
+
+  useEffect(() => () => {
+    if (anchorUrl) URL.revokeObjectURL(anchorUrl);
+  }, [anchorUrl]);
+
+  // Don't keep the audience waiting forever on the outfit: go live in the base look.
+  useEffect(() => {
+    if (!holding) return;
+    const t = setTimeout(() => setWaitedOut(true), ANCHOR_WAIT_SECONDS * 1000);
+    return () => clearTimeout(t);
+  }, [holding]);
 
   // Opening the studio from an example card generates it right away (1-click).
   useEffect(() => {
@@ -96,6 +114,10 @@ function Studio() {
     setVote(null);
     setVoiceState("idle");
     setAudioUrl(null);
+    setAnchorState("idle");
+    setAnchorUrl(null);
+    setWaitedOut(false);
+    const gen = ++genRef.current;
     const t0 = performance.now();
     try {
       const res = await runCoverage({ data: { prompt, format, dialect } });
@@ -106,7 +128,10 @@ function Studio() {
       setCoverage(res.coverage);
       setScene(res.coverage.scene);
       setElapsed((performance.now() - t0) / 1000);
-      void voice(res.coverage);
+      setVoiceState("loading");
+      setAnchorState("loading");
+      void voice(res.coverage, gen);
+      void dressAnchor(res.coverage, gen);
     } catch {
       toast.error("تعذّر الاتصال، جرّب مرة ثانية.");
     } finally {
@@ -114,10 +139,26 @@ function Studio() {
     }
   }
 
-  async function voice(c: Coverage) {
-    setVoiceState("loading");
+  async function dressAnchor(c: Coverage, gen: number) {
+    try {
+      const res = await runAnchor({ data: { costume: c.anchor.costume.slice(0, 220), backdrop: c.anchor.backdrop.slice(0, 220) } });
+      if (gen !== genRef.current) return;
+      if ("error" in res) {
+        setAnchorState("error");
+        return;
+      }
+      const bytes = Uint8Array.from(atob(res.image), (ch) => ch.charCodeAt(0));
+      setAnchorUrl(URL.createObjectURL(new Blob([bytes], { type: res.mime })));
+      setAnchorState("ready");
+    } catch {
+      if (gen === genRef.current) setAnchorState("error");
+    }
+  }
+
+  async function voice(c: Coverage, gen: number) {
     try {
       const res = await runVoice({ data: { script: buildVoiceScript(c) } });
+      if (gen !== genRef.current) return;
       if ("error" in res) {
         setVoiceState("error");
         return;
@@ -126,7 +167,7 @@ function Studio() {
       setAudioUrl(URL.createObjectURL(new Blob([bytes], { type: res.mime })));
       setVoiceState("ready");
     } catch {
-      setVoiceState("error");
+      if (gen === genRef.current) setVoiceState("error");
     }
   }
 
@@ -224,6 +265,13 @@ function Studio() {
                   {voiceState === "error" && "تعذّر الصوت — العرض يعمل بالنص"}
                   {voiceState === "idle" && "الصوت"}
                 </span>
+                <span className="flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-muted-foreground">
+                  <Shirt className="size-3.5" />
+                  {anchorState === "loading" && "المذيع يلبس زي الحقبة…"}
+                  {anchorState === "ready" && "المذيع بزي الحقبة"}
+                  {anchorState === "error" && "تعذّر الزي — المذيع بزيه الأساسي"}
+                  {anchorState === "idle" && "زي المذيع"}
+                </span>
               </div>
 
               <div className="panel p-5">
@@ -236,6 +284,19 @@ function Studio() {
                 <p className="mb-4 text-sm text-muted-foreground">
                   {coverage.reporter.name} — {coverage.reporter.title} · {coverage.location}
                 </p>
+                <div className="mb-5 rounded-xl border border-border bg-ink/40 p-3 text-sm">
+                  <p className="mb-1 flex items-center gap-1.5 font-semibold text-sand">
+                    <Shirt className="size-4" /> تجسيد المذيع
+                  </p>
+                  <p>
+                    <span className="text-muted-foreground">الزي: </span>
+                    {coverage.anchor.costume}
+                  </p>
+                  <p className="mt-0.5">
+                    <span className="text-muted-foreground">الخلفية: </span>
+                    {coverage.anchor.backdrop}
+                  </p>
+                </div>
                 <ol className="space-y-4">
                   {coverage.segments.map((s, i) => (
                     <li key={i} className="border-r-2 border-primary/40 pr-4">
@@ -295,6 +356,9 @@ function Studio() {
               coverage={loading ? null : coverage}
               scene={scene}
               audioUrl={audioUrl}
+              anchorUrl={anchorUrl}
+              holding={holding}
+              prep={{ voice: voiceState, anchor: anchorState }}
               idleLabel={loading ? "جارٍ تجهيز البث…" : undefined}
             />
             <p className="mt-3 text-center text-xs text-muted-foreground">معاينة فيديو رأسي 9:16 — Reels / TikTok</p>

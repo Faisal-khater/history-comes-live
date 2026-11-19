@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Pause, Play, RotateCcw, Volume2, VolumeX } from "lucide-react";
+import { Check, Loader2, Pause, Play, RotateCcw, Volume2, VolumeX } from "lucide-react";
 import type { Coverage } from "@/lib/coverage";
 import { SCENES, type SceneId } from "@/lib/scenes";
+import { ANCHOR_MASTER_URL, type MediaState } from "@/lib/broadcast";
 
 const ROLE_LABEL: Record<Coverage["segments"][number]["role"], string> = {
-  reporter: "مراسل عكاظ AI",
+  reporter: "مذيع عكاظ AI",
   witness: "شاهد عيان",
   figure: "شخصية تاريخية",
 };
@@ -18,16 +19,23 @@ type Props = {
   coverage: Coverage | null;
   scene: SceneId;
   audioUrl: string | null;
+  /** The anchor re-dressed for this coverage's era; null until it arrives. */
+  anchorUrl: string | null;
+  /** True while the voice / era outfit are still being made: show the prep screen, don't play. */
+  holding: boolean;
+  prep: { voice: MediaState; anchor: MediaState };
   idleLabel?: string | undefined;
 };
 
-export function BroadcastPlayer({ coverage, scene, audioUrl, idleLabel }: Props) {
+export function BroadcastPlayer({ coverage, scene, audioUrl, anchorUrl, holding, prep, idleLabel }: Props) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
   const [progress, setProgress] = useState(0); // 0..1 over the whole coverage
+  const [eraLoaded, setEraLoaded] = useState(false);
   const startRef = useRef<number>(0);
   const rafRef = useRef<number | null>(null);
+  const withAudioRef = useRef(false); // which clock the current playback follows
 
   const segments = coverage?.segments ?? [];
   const weights = useMemo(() => {
@@ -42,19 +50,24 @@ export function BroadcastPlayer({ coverage, scene, audioUrl, idleLabel }: Props)
   }, [segments]);
   const silentTotal = useMemo(() => segments.reduce((a, s) => a + silentDuration(s.line), 0), [segments]);
 
-  // Reset whenever a new coverage or voice arrives.
+  useEffect(() => setEraLoaded(false), [anchorUrl]);
+
+  // Go live once the coverage is in and nothing is being held back.
   useEffect(() => {
     stop();
     setProgress(0);
-    if (coverage) setTimeout(() => play(0), 300);
+    if (coverage && !holding) {
+      const t = setTimeout(() => play(0), 900);
+      return () => clearTimeout(t);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [coverage, audioUrl]);
+  }, [coverage, holding]);
 
   useEffect(() => () => stop(), []);
 
   function tick() {
     const a = audioRef.current;
-    if (audioUrl && a) {
+    if (withAudioRef.current && a) {
       if (a.duration && isFinite(a.duration)) setProgress(Math.min(1, a.currentTime / a.duration));
       if (a.ended) {
         setPlaying(false);
@@ -75,7 +88,8 @@ export function BroadcastPlayer({ coverage, scene, audioUrl, idleLabel }: Props)
   function play(from = progress >= 1 ? 0 : progress) {
     if (!coverage) return;
     const a = audioRef.current;
-    if (audioUrl && a) {
+    withAudioRef.current = Boolean(audioUrl && a);
+    if (withAudioRef.current && a) {
       if (from === 0) a.currentTime = 0;
       a.muted = muted;
       a.play().catch(() => setPlaying(false));
@@ -94,19 +108,45 @@ export function BroadcastPlayer({ coverage, scene, audioUrl, idleLabel }: Props)
     setPlaying(false);
   }
 
+  const live = Boolean(coverage && !holding);
   const idx = Math.max(0, weights.findIndex((w) => progress >= w.start && progress < w.end));
-  const current = segments[progress >= 1 ? segments.length - 1 : idx];
+  const current = live ? segments[progress >= 1 ? segments.length - 1 : idx] : undefined;
   const w = weights[idx];
   const segProgress = w ? Math.min(1, Math.max(0, (progress - w.start) / (w.end - w.start))) : 0;
   const words = current?.line.split(/\s+/) ?? [];
   const shownWords = progress >= 1 ? words.length : Math.ceil(segProgress * words.length * 1.05);
-  const ended = coverage && progress >= 1;
+  const ended = live && progress >= 1;
 
+  // The anchor fills the frame when he speaks (and before going live); guests get the scene with him in a corner window.
+  const anchorFull = !live || !current || current.role === "reporter" || ended;
+  const anchorSpeaking = live && playing && current?.role === "reporter";
+  const showEra = Boolean(anchorUrl && eraLoaded);
   const bg = SCENES[coverage?.scene ?? scene].image;
+
+  const anchorLayer = (cls: string) => (
+    <>
+      <img src={ANCHOR_MASTER_URL} alt="مذيع عكاظ AI" className={`absolute inset-0 h-full w-full object-cover ${cls}`} />
+      {anchorUrl && (
+        <img
+          key={anchorUrl}
+          src={anchorUrl}
+          alt={coverage ? `المذيع بزي ${coverage.era}` : ""}
+          onLoad={() => setEraLoaded(true)}
+          className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-[1600ms] ${cls} ${showEra ? "opacity-100" : "opacity-0"}`}
+        />
+      )}
+    </>
+  );
 
   return (
     <div className="relative mx-auto aspect-[9/16] w-full max-w-[360px] overflow-hidden rounded-[2rem] border border-border bg-ink shadow-card ring-8 ring-ink/80">
       <img key={bg} src={bg} alt="" className="absolute inset-0 h-full w-full object-cover animate-kenburns" />
+
+      {/* full-frame anchor */}
+      <div className={`absolute inset-0 transition-opacity duration-700 ${anchorFull ? "opacity-100" : "opacity-0"}`}>
+        <div className="absolute inset-0 animate-kenburns">{anchorLayer("object-[50%_20%]")}</div>
+      </div>
+
       <div className="absolute inset-0 bg-scrim" />
       <div className="pointer-events-none absolute inset-0 overflow-hidden opacity-20">
         <div className="h-1/3 w-full bg-gradient-to-b from-transparent via-primary/30 to-transparent animate-scan" />
@@ -117,7 +157,7 @@ export function BroadcastPlayer({ coverage, scene, audioUrl, idleLabel }: Props)
       <div className="absolute inset-x-3 top-3 flex gap-1" dir="rtl">
         {(segments.length ? segments : [0, 1, 2, 3]).map((_, i) => {
           const wi = weights[i];
-          const fill = !wi ? 0 : progress >= wi.end ? 1 : progress <= wi.start ? 0 : (progress - wi.start) / (wi.end - wi.start);
+          const fill = !live || !wi ? 0 : progress >= wi.end ? 1 : progress <= wi.start ? 0 : (progress - wi.start) / (wi.end - wi.start);
           return (
             <span key={i} className="h-1 flex-1 overflow-hidden rounded-full bg-foreground/25">
               <span className="block h-full bg-foreground" style={{ width: `${fill * 100}%` }} />
@@ -141,18 +181,38 @@ export function BroadcastPlayer({ coverage, scene, audioUrl, idleLabel }: Props)
         </div>
       )}
 
+      {/* corner window: the anchor stays on screen while guests speak */}
+      <div
+        className={`absolute right-3 top-24 w-[34%] overflow-hidden rounded-xl border-2 border-primary/70 shadow-glow transition-all duration-500 ${anchorFull ? "pointer-events-none scale-90 opacity-0" : "scale-100 opacity-100"}`}
+      >
+        <div className="relative aspect-[3/4]">{anchorLayer("object-[50%_18%]")}</div>
+        <span className="absolute inset-x-0 bottom-0 bg-ink/80 px-1.5 py-0.5 text-center text-[10px] text-foreground/90">المذيع</span>
+      </div>
+
+      {/* idle / preparing */}
       {!coverage && (
-        <div className="absolute inset-0 grid place-items-center p-8 text-center">
-          <div>
-            <div className="mx-auto mb-4 grid size-16 place-items-center rounded-full border border-primary/50 bg-ink/60 backdrop-blur">
-              <Play className="size-6 text-primary" />
-            </div>
-            <p className="font-display text-lg">{idleLabel ?? "في انتظار أمرك…"}</p>
+        <div className="absolute inset-x-0 bottom-0 p-6 text-center">
+          <div className="mx-auto mb-3 grid size-14 place-items-center rounded-full border border-primary/50 bg-ink/60 backdrop-blur">
+            {idleLabel ? <Loader2 className="size-6 animate-spin text-primary" /> : <Play className="size-6 text-primary" />}
           </div>
+          <p className="font-display text-lg [text-shadow:0_2px_12px_var(--ink)]">{idleLabel ?? "في انتظار أمرك…"}</p>
+          <p className="mt-1 text-xs text-foreground/70">المذيع يتجسد بزي الزمن اللي تكتبه</p>
         </div>
       )}
 
-      {coverage && current && (
+      {coverage && holding && (
+        <div className="absolute inset-x-4 bottom-6 animate-rise rounded-2xl bg-ink/80 p-4 backdrop-blur">
+          <p className="font-display text-base">المذيع يستعد للبث…</p>
+          <p className="mt-0.5 text-xs text-sand">يرتدي زي {coverage.era}</p>
+          <ul className="mt-3 space-y-1.5 text-xs">
+            <PrepItem state="ready" label="السيناريو والتوثيق" />
+            <PrepItem state={prep.anchor} label="زي الحقبة وخلفية الاستوديو" fallback="(بالزي الأساسي)" />
+            <PrepItem state={prep.voice} label="صوت المذيع" fallback="(بالنص فقط)" />
+          </ul>
+        </div>
+      )}
+
+      {live && current && (
         <div className="absolute inset-x-0 bottom-0 p-3">
           {/* caption */}
           <p key={idx} className="mb-3 animate-rise px-1 text-[18px] font-bold leading-relaxed [text-shadow:0_2px_12px_var(--ink)]">
@@ -168,10 +228,19 @@ export function BroadcastPlayer({ coverage, scene, audioUrl, idleLabel }: Props)
           <div className="overflow-hidden rounded-lg">
             <div className="flex items-stretch">
               <span className="grid place-items-center bg-live px-2.5 text-xs font-bold text-live-foreground">عاجل</span>
-              <span className="flex-1 bg-foreground px-3 py-1.5 text-[13px] font-bold leading-snug text-ink">{coverage.headline}</span>
+              <span className="flex-1 bg-foreground px-3 py-1.5 text-[13px] font-bold leading-snug text-ink">{coverage!.headline}</span>
             </div>
             <div className="flex items-center justify-between bg-primary px-3 py-1 text-[11px] text-primary-foreground">
-              <span className="font-semibold">{current.speaker}</span>
+              <span className="flex items-center gap-1.5 font-semibold">
+                {anchorSpeaking && (
+                  <span className="flex h-3 items-end gap-[2px]" aria-hidden>
+                    {[0, 1, 2].map((b) => (
+                      <span key={b} className="w-[3px] rounded-full bg-primary-foreground animate-pulse-live" style={{ height: `${6 + b * 3}px`, animationDelay: `${b * 0.15}s` }} />
+                    ))}
+                  </span>
+                )}
+                {current.speaker}
+              </span>
               <span>{ROLE_LABEL[current.role]}</span>
             </div>
           </div>
@@ -179,7 +248,7 @@ export function BroadcastPlayer({ coverage, scene, audioUrl, idleLabel }: Props)
           {/* ticker */}
           <div className="mt-1.5 overflow-hidden rounded-md bg-ink/85 py-1 text-[11px] text-foreground/80">
             <div className="flex w-max gap-8 whitespace-nowrap animate-ticker">
-              {[...coverage.ticker, ...coverage.ticker].map((t, i) => (
+              {[...coverage!.ticker, ...coverage!.ticker].map((t, i) => (
                 <span key={i}>◆ {t}</span>
               ))}
             </div>
@@ -190,12 +259,12 @@ export function BroadcastPlayer({ coverage, scene, audioUrl, idleLabel }: Props)
       {ended && (
         <div className="absolute inset-x-6 top-1/3 animate-rise rounded-2xl bg-ink/85 p-4 text-center backdrop-blur">
           <p className="text-sm font-semibold">انتهى البث 🎬</p>
-          <p className="mt-1 text-xs text-muted-foreground">{coverage.hashtags.join(" ")}</p>
+          <p className="mt-1 text-xs text-muted-foreground">{coverage!.hashtags.join(" ")}</p>
         </div>
       )}
 
       {/* controls */}
-      {coverage && (
+      {live && (
         <div className="absolute left-3 top-16 flex flex-col gap-2">
           <button
             type="button"
@@ -222,5 +291,21 @@ export function BroadcastPlayer({ coverage, scene, audioUrl, idleLabel }: Props)
         </div>
       )}
     </div>
+  );
+}
+
+function PrepItem({ state, label, fallback }: { state: MediaState; label: string; fallback?: string }) {
+  return (
+    <li className={`flex items-center gap-2 ${state === "loading" ? "text-foreground" : "text-foreground/80"}`}>
+      {state === "loading" ? (
+        <Loader2 className="size-3.5 animate-spin text-primary" />
+      ) : state === "error" ? (
+        <span className="grid size-3.5 place-items-center text-muted-foreground">–</span>
+      ) : (
+        <Check className="size-3.5 text-primary" />
+      )}
+      {label}
+      {state === "error" && fallback && <span className="text-muted-foreground">{fallback}</span>}
+    </li>
   );
 }
