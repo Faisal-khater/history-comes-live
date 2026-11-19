@@ -16,6 +16,7 @@ describe("era anchor", () => {
     expect(prompt).toContain("Najdi wool thobe and white turban");
     expect(prompt).toContain("mud walls of Turaif");
     expect(prompt).toContain("identical face");
+    expect(prompt).toContain("including the head covering");
   });
 
   it("holds the broadcast until the outfit is ready", () => {

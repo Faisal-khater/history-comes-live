@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Logo } from "@/components/site/Logo";
 import { BroadcastPlayer } from "@/components/studio/BroadcastPlayer";
+import { AnchorCall, type CallLine } from "@/components/studio/AnchorCall";
+import { useLiveVoice, type LiveEvent } from "@/hooks/use-live-voice";
 import { generateAnchor, generateCoverage, generateVoice } from "@/lib/coverage.functions";
 import { ANCHOR_WAIT_SECONDS, shouldHoldBroadcast, type MediaState } from "@/lib/broadcast";
 import { buildVoiceScript, FACT_LABEL, type Coverage } from "@/lib/coverage";
@@ -64,6 +66,55 @@ function Studio() {
   const runCoverage = useServerFn(generateCoverage);
   const runVoice = useServerFn(generateVoice);
   const runAnchor = useServerFn(generateAnchor);
+
+  // Live mic call with the anchor.
+  const [callLines, setCallLines] = useState<CallLine[]>([]);
+  const [callSpeaking, setCallSpeaking] = useState(false);
+  const [callThinking, setCallThinking] = useState(false);
+  const speakTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const voiceCall = useLiveVoice({
+    onEvent(e: LiveEvent) {
+      if (e.type === "session.input_transcript.delta" || e.type === "session.output_transcript.delta") {
+        const role = e.type === "session.input_transcript.delta" ? "user" : "assistant";
+        const delta = typeof e["delta"] === "string" ? (e["delta"] as string) : "";
+        if (!delta) return;
+        setCallLines((prev) => {
+          const last = prev[prev.length - 1];
+          if (last && last.role === role) return [...prev.slice(0, -1), { role, text: last.text + delta }];
+          return [...prev, { role, text: delta.trimStart() }];
+        });
+        if (role === "assistant") {
+          setCallThinking(false);
+          setCallSpeaking(true);
+          clearTimeout(speakTimer.current);
+          speakTimer.current = setTimeout(() => setCallSpeaking(false), 900);
+        }
+      } else if (e.type === "app.delegation.pending") {
+        setCallThinking(true);
+      } else if (e.type === "app.closed") {
+        setCallSpeaking(false);
+        setCallThinking(false);
+      }
+    },
+  });
+  const calling = voiceCall.status === "connecting" || voiceCall.status === "connected";
+  const callCaption = [...callLines].reverse().find((l) => l.role === "assistant")?.text.slice(-160) ?? "";
+
+  function startCall() {
+    setCallLines([]);
+    const ctx = coverage
+      ? [
+          `العنوان: ${coverage.headline}`,
+          `الزمن والمكان: ${coverage.era} — ${coverage.location}`,
+          `زي المذيع: ${coverage.anchor.costume}`,
+          "ما قيل في البث:",
+          ...coverage.segments.map((x) => `${x.speaker}: ${x.line}`),
+          "صمام التوثيق:",
+          ...coverage.facts.map((f) => `[${FACT_LABEL[f.status]}] ${f.claim} — ${f.note}`),
+        ].join("\n")
+      : `المتصل كتب هذا الحدث: ${prompt}`;
+    voiceCall.start(ctx);
+  }
   const holding = Boolean(coverage) && shouldHoldBroadcast({ voice: voiceState, anchor: anchorState, timedOut: waitedOut });
 
   useEffect(() => {
@@ -359,9 +410,11 @@ function Studio() {
               anchorUrl={anchorUrl}
               holding={holding}
               prep={{ voice: voiceState, anchor: anchorState }}
+              call={{ active: calling, speaking: callSpeaking, caption: callCaption }}
               idleLabel={loading ? "جارٍ تجهيز البث…" : undefined}
             />
             <p className="mt-3 text-center text-xs text-muted-foreground">معاينة فيديو رأسي 9:16 — Reels / TikTok</p>
+            <AnchorCall voice={voiceCall} lines={callLines} thinking={callThinking} onStart={startCall} />
           </div>
         </aside>
       </main>

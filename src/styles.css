@@ -63,6 +63,8 @@
   --animate-ticker: ticker 28s linear infinite;
   --animate-pulse-live: pulse-live 1.4s ease-in-out infinite;
   --animate-kenburns: kenburns 24s ease-in-out infinite alternate;
+  --animate-breathe: breathe 4.5s ease-in-out infinite;
+  --animate-talk: talk 0.9s ease-in-out infinite;
   --animate-rise: rise 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
   --animate-scan: scan 3.2s linear infinite;
 }
@@ -183,6 +185,15 @@
 @keyframes kenburns {
   from { transform: scale(1.05) translate3d(0, 0, 0); }
   to { transform: scale(1.18) translate3d(-2%, -2%, 0); }
+}
+@keyframes breathe {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1) rotate(0deg); }
+  50% { transform: translate3d(0, -0.6%, 0) scale(1.012) rotate(-0.3deg); }
+}
+@keyframes talk {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1.01) rotate(0deg); }
+  25% { transform: translate3d(0.3%, -0.5%, 0) scale(1.018) rotate(0.5deg); }
+  60% { transform: translate3d(-0.3%, 0.2%, 0) scale(1.012) rotate(-0.4deg); }
 }
 @keyframes rise {
   from { opacity: 0; transform: translateY(14px); }

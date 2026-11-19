@@ -63,11 +63,11 @@ export const coverageJsonSchema = {
       properties: {
         costume: {
           type: "string",
-          description: "وصف مختصر (٨ إلى ١٤ كلمة) لزي المذيع في هذا الزمن: القماش، غطاء الرأس، وما يميز الحقبة",
+          description: "وصف دقيق بالإنجليزية (12 إلى 25 كلمة) لزي المذيع الكامل في هذا الزمن والمكان: نوع الثوب ولونه، غطاء الرأس المختلف عن الشماغ الأحمر الحديث، الحزام أو السلاح أو الإكسسوار المميز للحقبة",
         },
         backdrop: {
           type: "string",
-          description: "وصف مختصر (٦ إلى ١٢ كلمة) لخلفية استوديو توحي بالمكان والزمن",
+          description: "وصف بالإنجليزية (8 إلى 18 كلمة) لمشهد حقيقي من المكان والزمن خلف المذيع، بلا عناصر حديثة",
         },
       },
     },
@@ -148,9 +148,10 @@ export type AnchorLook = z.infer<typeof anchorLookSchema>;
  */
 export function buildAnchorPrompt(a: AnchorLook): string {
   return [
-    "Keep the exact same person: identical face, identity, skin tone, beard, camera framing and news-desk composition.",
-    `Change only his clothing so he fits the era: ${a.costume}.`,
-    `Change only the studio backdrop to: ${a.backdrop}.`,
-    "Photorealistic vertical 9:16 news broadcast portrait. No text, no logos, no watermarks. Do not alter the face.",
+    "Keep the exact same person: identical face, identity, skin tone, beard and camera framing.",
+    `Completely replace his entire outfit, including the head covering, with authentic period attire: ${a.costume}.`,
+    "Remove every modern item: no red-checkered shemagh unless the period description asks for it, no white modern thobe, no lapel microphone, no modern desk.",
+    `Replace the whole background with: ${a.backdrop}.`,
+    "The change of clothes and setting must be obvious at first glance. Photorealistic vertical 9:16 portrait. No text, no logos, no watermarks. Do not alter the face.",
   ].join(" ");
 }

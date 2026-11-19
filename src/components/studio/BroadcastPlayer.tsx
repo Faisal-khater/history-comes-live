@@ -25,9 +25,11 @@ type Props = {
   holding: boolean;
   prep: { voice: MediaState; anchor: MediaState };
   idleLabel?: string | undefined;
+  /** A live mic call with the anchor is on: pause the broadcast and keep him full-frame. */
+  call?: { active: boolean; speaking: boolean; caption: string };
 };
 
-export function BroadcastPlayer({ coverage, scene, audioUrl, anchorUrl, holding, prep, idleLabel }: Props) {
+export function BroadcastPlayer({ coverage, scene, audioUrl, anchorUrl, holding, prep, idleLabel, call }: Props) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
@@ -65,6 +67,11 @@ export function BroadcastPlayer({ coverage, scene, audioUrl, anchorUrl, holding,
   }, [coverage, holding]);
 
   useEffect(() => () => stop(), []);
+  const calling = Boolean(call?.active);
+  useEffect(() => {
+    if (calling) stop();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [calling]);
 
   function tick() {
     const a = audioRef.current;
@@ -119,8 +126,8 @@ export function BroadcastPlayer({ coverage, scene, audioUrl, anchorUrl, holding,
   const ended = live && progress >= 1;
 
   // The anchor fills the frame when he speaks (and before going live); guests get the scene with him in a corner window.
-  const anchorFull = !live || !current || current.role === "reporter" || ended;
-  const anchorSpeaking = live && playing && current?.role === "reporter";
+  const anchorFull = calling || !live || !current || current.role === "reporter" || ended;
+  const anchorSpeaking = calling ? Boolean(call?.speaking) : live && playing && current?.role === "reporter";
   const showEra = Boolean(anchorUrl && eraLoaded);
   const bg = SCENES[coverage?.scene ?? scene].image;
 
@@ -145,7 +152,9 @@ export function BroadcastPlayer({ coverage, scene, audioUrl, anchorUrl, holding,
 
       {/* full-frame anchor */}
       <div className={`absolute inset-0 transition-opacity duration-700 ${anchorFull ? "opacity-100" : "opacity-0"}`}>
-        <div className="absolute inset-0 animate-kenburns">{anchorLayer("object-[50%_20%]")}</div>
+        <div className="absolute inset-0 animate-kenburns">
+          <div className={`absolute inset-0 origin-[50%_35%] ${anchorSpeaking ? "animate-talk" : "animate-breathe"}`}>{anchorLayer("object-[50%_20%]")}</div>
+        </div>
       </div>
 
       <div className="absolute inset-0 bg-scrim" />
@@ -201,7 +210,7 @@ export function BroadcastPlayer({ coverage, scene, audioUrl, anchorUrl, holding,
         </div>
       )}
 
-      {coverage && holding && (
+      {!calling && coverage && holding && (
         <div className="absolute inset-x-4 bottom-6 animate-rise rounded-2xl bg-ink/80 p-4 backdrop-blur">
           <p className="font-display text-base">المذيع يستعد للبث…</p>
           <p className="mt-0.5 text-xs text-sand">يرتدي زي {coverage.era}</p>
@@ -213,7 +222,18 @@ export function BroadcastPlayer({ coverage, scene, audioUrl, anchorUrl, holding,
         </div>
       )}
 
-      {live && current && (
+      {calling && (
+        <div className="absolute inset-x-3 bottom-4 animate-rise">
+          <span className="mb-2 inline-flex items-center gap-1.5 rounded-md bg-primary px-2 py-1 text-[11px] font-bold text-primary-foreground">
+            <span className="size-1.5 rounded-full bg-primary-foreground animate-pulse-live" /> على الهواء معك
+          </span>
+          <p className="min-h-[3rem] rounded-xl bg-ink/75 p-3 text-[15px] font-semibold leading-relaxed backdrop-blur">
+            {call?.caption || "المذيع يسمعك… اسأله عن الحدث"}
+          </p>
+        </div>
+      )}
+
+      {!calling && live && current && (
         <div className="absolute inset-x-0 bottom-0 p-3">
           {/* caption */}
           <p key={idx} className="mb-3 animate-rise px-1 text-[18px] font-bold leading-relaxed [text-shadow:0_2px_12px_var(--ink)]">
@@ -257,7 +277,7 @@ export function BroadcastPlayer({ coverage, scene, audioUrl, anchorUrl, holding,
         </div>
       )}
 
-      {ended && (
+      {!calling && ended && (
         <div className="absolute inset-x-6 top-1/3 animate-rise rounded-2xl bg-ink/85 p-4 text-center backdrop-blur">
           <p className="text-sm font-semibold">انتهى البث 🎬</p>
           <p className="mt-1 text-xs text-muted-foreground">{coverage!.hashtags.join(" ")}</p>
@@ -265,7 +285,7 @@ export function BroadcastPlayer({ coverage, scene, audioUrl, anchorUrl, holding,
       )}
 
       {/* controls */}
-      {live && (
+      {!calling && live && (
         <div className="absolute left-3 top-16 flex flex-col gap-2">
           <button
             type="button"
