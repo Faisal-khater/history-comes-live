@@ -162,9 +162,12 @@ export function BroadcastPlayer({ coverage, scene, audioUrl, anchorUrl, holding,
       {/* full-frame anchor */}
       <div className={`absolute inset-0 transition-opacity duration-700 ${anchorFull ? "opacity-100" : "opacity-0"}`}>
         <div className="absolute inset-0 animate-kenburns">
-          <div ref={faceRef} className={`anchor-face absolute inset-0 origin-[50%_35%] ${anchorSpeaking ? "animate-talk" : "animate-breathe"}`}>
+          <div ref={faceRef} className={`anchor-face absolute inset-0 origin-[50%_35%] ${anchorSpeaking ? "anchor-live" : "animate-breathe"}`}>
             {anchorLayer("object-[50%_20%]")}
             {/* lip sync: dark mouth opening + the chin/lower lip dropping with the voice */}
+            {/* expression and gestures: raised brows on emphasis, hands moving while he explains */}
+            <div aria-hidden className="anchor-hands">{anchorLayer("object-[50%_20%]")}</div>
+            <div aria-hidden className="anchor-brows">{anchorLayer("object-[50%_20%]")}</div>
             <div aria-hidden className="anchor-mouth" />
             <div aria-hidden className="anchor-jaw">{anchorLayer("object-[50%_20%]")}</div>
           </div>
