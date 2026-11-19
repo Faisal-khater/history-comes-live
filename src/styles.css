@@ -195,6 +195,12 @@
   25% { transform: translate3d(0.3%, -0.5%, 0) scale(1.018) rotate(0.5deg); }
   60% { transform: translate3d(-0.3%, 0.2%, 0) scale(1.012) rotate(-0.4deg); }
 }
+@keyframes cam-push { from { transform: scale(1.08) translate3d(0,0,0); } to { transform: scale(1.32) translate3d(0,-3%,0); } }
+@keyframes cam-pan-r { from { transform: scale(1.3) translate3d(-7%,0,0); } to { transform: scale(1.3) translate3d(7%,-1%,0); } }
+@keyframes cam-pan-l { from { transform: scale(1.3) translate3d(7%,-1%,0); } to { transform: scale(1.3) translate3d(-7%,1%,0); } }
+@keyframes cam-tilt { from { transform: scale(1.28) translate3d(0,7%,0); } to { transform: scale(1.22) translate3d(0,-6%,0); } }
+@keyframes cam-pull { from { transform: scale(1.4) translate3d(2%,-3%,0) rotate(-1deg); } to { transform: scale(1.08) translate3d(0,0,0) rotate(0deg); } }
+@keyframes shot-in { from { opacity: 0; filter: blur(6px) brightness(1.4); } to { opacity: 1; filter: none; } }
 @keyframes rise {
   from { opacity: 0; transform: translateY(14px); }
   to { opacity: 1; transform: translateY(0); }
@@ -209,13 +215,14 @@
 }
 
 /* Anchor lip sync: --mouth (0..1) is written every frame from the live voice loudness. */
-.anchor-face { --mouth: 0; }
+/* --fx/--fy/--fs: per-outfit calibration of the face centre, mouth line and size (unitless %). */
+.anchor-face { --mouth: 0; --fx: 50; --fy: 34.55; --fs: 1; }
 .anchor-mouth {
   position: absolute;
-  left: 46.6%;
-  width: 6.8%;
-  top: 34.55%;
-  height: calc(0.1% + var(--mouth) * 1.05%);
+  left: calc((var(--fx) - 3.4 * var(--fs)) * 1%);
+  width: calc(6.8% * var(--fs));
+  top: calc(var(--fy) * 1%);
+  height: calc(0.1% + var(--mouth) * 1.05% * var(--fs));
   border-radius: 50%;
   background: radial-gradient(ellipse at 50% 35%, oklch(0.28 0.06 20), oklch(0.12 0.02 20) 70%);
   box-shadow: 0 0 3px 1px oklch(0.2 0.03 20 / 0.6);
@@ -224,8 +231,12 @@
 .anchor-jaw {
   position: absolute;
   inset: 0;
-  clip-path: inset(34.8% 42.5% 61.2% 42.5% round 1% 1% 45% 45%);
-  transform: translate3d(0, calc(var(--mouth) * 1.05%), 0);
+  clip-path: inset(
+    calc((var(--fy) + 0.25 * var(--fs)) * 1%) calc((100 - var(--fx) - 7.5 * var(--fs)) * 1%)
+    calc((100 - var(--fy) - 4.25 * var(--fs)) * 1%) calc((var(--fx) - 7.5 * var(--fs)) * 1%)
+    round 1% 1% 45% 45%
+  );
+  transform: translate3d(0, calc(var(--mouth) * 1.05% * var(--fs)), 0);
   will-change: transform;
 }
 
@@ -240,7 +251,11 @@
 .anchor-brows {
   position: absolute;
   inset: 0;
-  clip-path: inset(25.6% 39% 72.2% 39% round 40%);
+  clip-path: inset(
+    calc((var(--fy) - 8.95 * var(--fs)) * 1%) calc((100 - var(--fx) - 11 * var(--fs)) * 1%)
+    calc((100 - var(--fy) + 6.75 * var(--fs)) * 1%) calc((var(--fx) - 11 * var(--fs)) * 1%)
+    round 40%
+  );
   transform: translate3d(0, calc(var(--brow) * -0.45%), 0);
 }
 .anchor-hands {
@@ -254,3 +269,10 @@
     scale(calc(1 + var(--hand-lift) * 0.025));
   transition: transform 160ms ease-out;
 }
+
+/* Cinematic shots for the scene image, one per story beat. */
+.shot-push { animation: shot-in 0.9s ease-out, cam-push 10s ease-in-out both; }
+.shot-pan-r { animation: shot-in 0.9s ease-out, cam-pan-r 10s ease-in-out both; }
+.shot-pan-l { animation: shot-in 0.9s ease-out, cam-pan-l 10s ease-in-out both; }
+.shot-tilt { animation: shot-in 0.9s ease-out, cam-tilt 10s ease-in-out both; }
+.shot-pull { animation: shot-in 0.9s ease-out, cam-pull 10s ease-in-out both; }

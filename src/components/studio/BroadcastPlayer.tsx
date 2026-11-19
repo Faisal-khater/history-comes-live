@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, Loader2, Pause, Play, RotateCcw, Volume2, VolumeX } from "lucide-react";
+import { Check, Loader2, Mic2, SlidersHorizontal, Pause, Play, RotateCcw, Volume2, VolumeX } from "lucide-react";
 import type { Coverage } from "@/lib/coverage";
 import { SCENES, type SceneId } from "@/lib/scenes";
 import { ANCHOR_MASTER_URL, type MediaState } from "@/lib/broadcast";
@@ -42,6 +42,25 @@ export function BroadcastPlayer({ coverage, scene, audioUrl, anchorUrl, holding,
   const startRef = useRef<number>(0);
   const rafRef = useRef<number | null>(null);
   const withAudioRef = useRef(false); // which clock the current playback follows
+  // Per-outfit mouth calibration (face centre x, mouth y, size), saved on this device per era.
+  const fitKey = `okaz-mouth-fit:${anchorUrl && coverage ? coverage.era : "base"}`;
+  const [fit, setFit] = useState<MouthFit>(DEFAULT_FIT);
+  const [tuning, setTuning] = useState(false);
+  const [previewTalk, setPreviewTalk] = useState(false);
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(fitKey);
+      setFit(raw ? { ...DEFAULT_FIT, ...JSON.parse(raw) } : DEFAULT_FIT);
+    } catch {
+      setFit(DEFAULT_FIT);
+    }
+  }, [fitKey]);
+  function updateFit(next: MouthFit) {
+    setFit(next);
+    try {
+      localStorage.setItem(fitKey, JSON.stringify(next));
+    } catch {}
+  }
 
   const segments = coverage?.segments ?? [];
   const weights = useMemo(() => {
@@ -130,13 +149,13 @@ export function BroadcastPlayer({ coverage, scene, audioUrl, anchorUrl, holding,
   const ended = live && progress >= 1;
 
   // The anchor fills the frame when he speaks (and before going live); guests get the scene with him in a corner window.
-  const anchorFull = calling || !live || !current || current.role === "reporter" || ended;
-  const anchorSpeaking = calling ? Boolean(call?.speaking) : live && playing && current?.role === "reporter";
+  const anchorFull = previewTalk || calling || !live || !current || current.role === "reporter" || ended;
+  const anchorSpeaking = previewTalk ? true : calling ? Boolean(call?.speaking) : live && playing && current?.role === "reporter";
   const showEra = Boolean(anchorUrl && eraLoaded);
   useMouthSync({
     target: faceRef,
     speaking: anchorSpeaking,
-    getAudio: () => (calling ? (callAudioRef?.current ?? null) : withAudioRef.current ? audioRef.current : null),
+    getAudio: () => (previewTalk ? null : calling ? (callAudioRef?.current ?? null) : withAudioRef.current ? audioRef.current : null),
   });
   const bg = SCENES[coverage?.scene ?? scene].image;
 
@@ -156,13 +175,23 @@ export function BroadcastPlayer({ coverage, scene, audioUrl, anchorUrl, holding,
   );
 
   return (
-    <div className="relative mx-auto aspect-[9/16] w-full max-w-[360px] overflow-hidden rounded-[2rem] border border-border bg-ink shadow-card ring-8 ring-ink/80">
-      <img key={bg} src={bg} alt="" className="absolute inset-0 h-full w-full object-cover animate-kenburns" />
+    <div className="mx-auto w-full max-w-[360px]">
+    <div className="relative aspect-[9/16] w-full overflow-hidden rounded-[2rem] border border-border bg-ink shadow-card ring-8 ring-ink/80">
+      {/* film-like camera: each story beat gets its own move (push-in, pans, tilt, pull-back) */}
+      <img
+        key={`${bg}-${live ? idx : "idle"}`}
+        src={bg}
+        alt=""
+        className={`absolute inset-0 h-full w-full object-cover ${live && playing ? SHOTS[idx % SHOTS.length] : "animate-kenburns"}`}
+      />
 
       {/* full-frame anchor */}
       <div className={`absolute inset-0 transition-opacity duration-700 ${anchorFull ? "opacity-100" : "opacity-0"}`}>
         <div className="absolute inset-0 animate-kenburns">
-          <div ref={faceRef} className={`anchor-face absolute inset-0 origin-[50%_35%] ${anchorSpeaking ? "anchor-live" : "animate-breathe"}`}>
+          <div
+            ref={faceRef}
+            style={{ "--fx": fit.x, "--fy": fit.y, "--fs": fit.s } as React.CSSProperties}
+            className={`anchor-face absolute inset-0 origin-[50%_35%] ${anchorSpeaking ? "anchor-live" : "animate-breathe"}`}>
             {anchorLayer("object-[50%_20%]")}
             {/* lip sync: dark mouth opening + the chin/lower lip dropping with the voice */}
             {/* expression and gestures: raised brows on emphasis, hands moving while he explains */}
@@ -217,7 +246,7 @@ export function BroadcastPlayer({ coverage, scene, audioUrl, anchorUrl, holding,
       </div>
 
       {/* idle / preparing */}
-      {!coverage && !calling && (
+      {!coverage && !calling && !previewTalk && (
         <div className="absolute inset-x-0 bottom-0 p-6 text-center">
           <div className="mx-auto mb-3 grid size-14 place-items-center rounded-full border border-primary/50 bg-ink/60 backdrop-blur">
             {idleLabel ? <Loader2 className="size-6 animate-spin text-primary" /> : <Play className="size-6 text-primary" />}
@@ -302,7 +331,7 @@ export function BroadcastPlayer({ coverage, scene, audioUrl, anchorUrl, holding,
       )}
 
       {/* controls */}
-      {!calling && live && (
+      {!calling && live && !previewTalk && (
         <div className="absolute left-3 top-16 flex flex-col gap-2">
           <button
             type="button"
@@ -329,6 +358,56 @@ export function BroadcastPlayer({ coverage, scene, audioUrl, anchorUrl, holding,
         </div>
       )}
     </div>
+      <div className="mt-3 flex gap-2">
+        <button
+          type="button"
+          onClick={() => {
+            const on = !previewTalk;
+            if (on) stop();
+            setPreviewTalk(on);
+          }}
+          className={`flex flex-1 items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${previewTalk ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card hover:border-primary/60"}`}
+        >
+          <Mic2 className="size-3.5" /> {previewTalk ? "إيقاف المعاينة" : "معاينة المذيع وهو يتكلم"}
+        </button>
+        <button
+          type="button"
+          aria-expanded={tuning}
+          onClick={() => setTuning((v) => !v)}
+          className={`flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${tuning ? "border-primary text-primary" : "border-border bg-card hover:border-primary/60"}`}
+        >
+          <SlidersHorizontal className="size-3.5" /> ضبط الفم
+        </button>
+      </div>
+      {tuning && (
+        <div className="mt-2 space-y-2.5 rounded-xl border border-border bg-card p-3 text-xs">
+          <p className="text-muted-foreground">
+            ضبط فم المذيع {anchorUrl && coverage ? `لزي ${coverage.era}` : "لزيه الأساسي"} — يُحفظ لهذا الزي تلقائيًا.
+          </p>
+          <FitSlider label="يمين / يسار" min={40} max={60} step={0.1} value={fit.x} onChange={(x) => updateFit({ ...fit, x })} />
+          <FitSlider label="أعلى / أسفل" min={28} max={42} step={0.1} value={fit.y} onChange={(y) => updateFit({ ...fit, y })} />
+          <FitSlider label="الحجم" min={0.6} max={1.6} step={0.02} value={fit.s} onChange={(s2) => updateFit({ ...fit, s: s2 })} />
+          <div className="flex justify-between">
+            <button type="button" onClick={() => setPreviewTalk(true)} className="text-primary hover:underline">شغّل المعاينة</button>
+            <button type="button" onClick={() => updateFit(DEFAULT_FIT)} className="text-muted-foreground hover:underline">إرجاع الافتراضي</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const SHOTS = ["shot-push", "shot-pan-r", "shot-tilt", "shot-pan-l", "shot-pull"];
+
+type MouthFit = { x: number; y: number; s: number };
+const DEFAULT_FIT: MouthFit = { x: 50, y: 34.55, s: 1 };
+
+function FitSlider({ label, value, min, max, step, onChange }: { label: string; value: number; min: number; max: number; step: number; onChange: (v: number) => void }) {
+  return (
+    <label className="flex items-center gap-3">
+      <span className="w-20 shrink-0">{label}</span>
+      <input type="range" dir="ltr" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} className="flex-1 accent-[var(--primary)]" />
+    </label>
   );
 }
 
