@@ -60,6 +60,7 @@ export function BroadcastPlayer({ coverage, scene, audioUrl, anchorUrl, holding,
       const t = setTimeout(() => play(0), 900);
       return () => clearTimeout(t);
     }
+    return undefined;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [coverage, holding]);
 
