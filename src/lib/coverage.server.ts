@@ -1,6 +1,6 @@
 import { editImage, generateResponse, generateSpeech, GatewayError } from "@lovable.dev/ai-gateway";
 import { ANCHOR_FACE_BASE64, ANCHOR_FACE_MIME } from "./anchor-face.server";
-import { buildAnchorPrompt, coverageJsonSchemaFor, FULL_SEGMENTS, coverageSchema, type AnchorLook, type Coverage, type CoverageInput } from "./coverage";
+import { buildAnchorPrompt, coverageJsonSchemaFor, FULL_SEGMENTS, segmentsForSeconds, coverageSchema, type AnchorLook, type Coverage, type CoverageInput } from "./coverage";
 
 const FORMAT_TEXT: Record<CoverageInput["format"], string> = {
   breaking: "نشرة أخبار عاجلة: المراسل يفتتح بخبر عاجل ثم يستضيف شاهد عيان ثم يختم",
@@ -28,6 +28,16 @@ const SYSTEM = `أنت "عكاظ AI"، غرفة أخبار توليدية عاب
 - في anchor المذيع يتجسد كشخص يعيش في ذلك الزمن: صفّ زيّه بحيث يتعرّف المشاهد على الحقبة من أول نظرة ويختلف تماماً عن مذيع اليوم بالثوب الأبيض والشماغ الأحمر (لباس خارجي وألوان الحقبة، تسريحة أو غطاء رأس الحقبة، سلاح أو أدوات الحقبة). وصفّ خلفية من موقع الحدث نفسه لا استوديو. المذيع شخص واحد ثابت، يغيّر ملابسه فقط.
 - الهاشتاقات بالعربية تبدأ بـ #.`;
 
+function lengthText(input: CoverageInput): string {
+  const sec = input.seconds;
+  if (!sec) return LENGTH_TEXT[input.length];
+  const label = sec % 60 === 0 ? `${sec / 60} دقيقة` : sec < 60 ? `${sec} ثانية` : `${Math.floor(sec / 60)} دقيقة و${sec % 60} ثانية`;
+  const words = Math.round(sec * 2.2);
+  if (input.length === "short") return `المدة المطلوبة بالضبط: ${label} (حوالي ${words} كلمة منطوقة في كل المقاطع مجتمعة). 4 إلى 6 مقاطع قصيرة.`;
+  const r = segmentsForSeconds(sec);
+  return `المدة المطلوبة بالضبط: ${label} (حوالي ${words} كلمة منطوقة، لا أقل ولا أكثر بكثير). اروِ أحداث القصة بالتسلسل: الخلفية والأسباب، الشخصيات، مراحل الحدث، اللحظة الحاسمة، النتائج والأثر. من ${r.min} إلى ${r.max} مقطعاً، كل مقطع حوالي 40 إلى 50 كلمة. المذيع (reporter) يقود السرد في أغلب المقاطع.`;
+}
+
 export async function createCoverage(input: CoverageInput): Promise<{ coverage: Coverage } | { error: string }> {
   try {
     const res = await generateResponse({
@@ -37,10 +47,10 @@ export async function createCoverage(input: CoverageInput): Promise<{ coverage: 
       input: [
         {
           role: "user",
-          content: `الطلب: ${input.prompt}\nالقالب: ${FORMAT_TEXT[input.format]}\nاللغة: ${DIALECT_TEXT[input.dialect]}\n${LENGTH_TEXT[input.length]}\nأعد JSON فقط حسب المخطط.`,
+          content: `الطلب: ${input.prompt}\nالقالب: ${FORMAT_TEXT[input.format]}\nاللغة: ${DIALECT_TEXT[input.dialect]}\n${lengthText(input)}\nأعد JSON فقط حسب المخطط.`,
         },
       ],
-      text: { format: { type: "json_schema", name: "okaz_coverage", strict: true, schema: coverageJsonSchemaFor(input.length) as unknown as Record<string, never> } },
+      text: { format: { type: "json_schema", name: "okaz_coverage", strict: true, schema: coverageJsonSchemaFor(input.length, input.seconds) as unknown as Record<string, never> } },
     });
     let text = "";
     for (const item of res.output ?? []) {

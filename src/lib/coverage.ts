@@ -5,6 +5,8 @@ export const coverageInputSchema = z.object({
   format: z.enum(["breaking", "debate", "live"]),
   dialect: z.enum(["najdi", "hijazi", "fusha"]),
   length: z.enum(["short", "full"]).default("short"),
+  /** Exact broadcast length the user picked (15 s .. 20 min). */
+  seconds: z.number().int().min(15).max(1200).optional(),
 });
 export type CoverageInput = z.infer<typeof coverageInputSchema>;
 export type CoverageLength = CoverageInput["length"];
@@ -123,8 +125,21 @@ export const FULL_SEGMENTS = { min: 18, max: 30 } as const;
 /** Spoken characters needed for ~5 minutes of Arabic narration (~14 chars/second). */
 export const FULL_MIN_CHARS = 4200;
 
-export function coverageJsonSchemaFor(length: CoverageLength) {
+/** Short clips are one minute or less; anything longer tells the whole story. */
+export function lengthForSeconds(seconds: number): CoverageLength {
+  return seconds <= 60 ? "short" : "full";
+}
+
+/** Segment count range that fits a chosen duration (~20 s of narration per full segment). */
+export function segmentsForSeconds(seconds: number): { min: number; max: number } {
+  const n = Math.round(seconds / 20);
+  const min = Math.max(4, Math.min(50, n - 2));
+  return { min, max: Math.min(60, Math.max(min + 2, n + 3)) };
+}
+
+export function coverageJsonSchemaFor(length: CoverageLength, seconds?: number) {
   if (length === "short") return coverageJsonSchema;
+  const range = seconds ? segmentsForSeconds(seconds) : FULL_SEGMENTS;
   const props = coverageJsonSchema.properties;
   return {
     ...coverageJsonSchema,
@@ -132,8 +147,8 @@ export function coverageJsonSchemaFor(length: CoverageLength) {
       ...props,
       segments: {
         ...props.segments,
-        minItems: FULL_SEGMENTS.min,
-        maxItems: FULL_SEGMENTS.max,
+        minItems: range.min,
+        maxItems: range.max,
         items: {
           ...props.segments.items,
           properties: {

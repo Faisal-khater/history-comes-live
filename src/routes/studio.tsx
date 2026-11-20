@@ -11,9 +11,9 @@ import { AnchorCall, type CallLine } from "@/components/studio/AnchorCall";
 import { useLiveVoice, type LiveEvent } from "@/hooks/use-live-voice";
 import { askAnchor, generateAnchor, generateCoverage, generateVoice } from "@/lib/coverage.functions";
 import { ANCHOR_WAIT_SECONDS, shouldHoldBroadcast, type MediaState } from "@/lib/broadcast";
-import { buildVoiceScript, FACT_LABEL, splitVoiceChunks, type Coverage, type CoverageLength } from "@/lib/coverage";
+import { buildVoiceScript, FACT_LABEL, lengthForSeconds, splitVoiceChunks, type Coverage, type CoverageLength } from "@/lib/coverage";
 import { mergeWav } from "@/lib/wav";
-import { DIALECTS, FORMATS, LENGTHS, PRESETS, type CoverageFormat, type Dialect, type SceneId } from "@/lib/scenes";
+import { DIALECTS, FORMATS, PRESETS, type CoverageFormat, type Dialect, type SceneId } from "@/lib/scenes";
 
 type Search = { preset?: SceneId };
 
@@ -49,7 +49,10 @@ function Studio() {
   const [prompt, setPrompt] = useState(initial.prompt);
   const [format, setFormat] = useState<CoverageFormat>(initial.format);
   const [dialect, setDialect] = useState<Dialect>("najdi");
-  const [length, setLength] = useState<CoverageLength>("full");
+  const [minutes, setMinutes] = useState(5);
+  const [secs, setSecs] = useState(0);
+  const seconds = Math.min(1200, Math.max(15, minutes * 60 + secs));
+  const length: CoverageLength = lengthForSeconds(seconds);
   const [scene, setScene] = useState<SceneId>(initial.id);
   const [coverage, setCoverage] = useState<Coverage | null>(null);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
@@ -222,7 +225,7 @@ function Studio() {
     const gen = ++genRef.current;
     const t0 = performance.now();
     try {
-      const res = await runCoverage({ data: { prompt, format, dialect, length } });
+      const res = await runCoverage({ data: { prompt, format, dialect, length, seconds } });
       if ("error" in res) {
         toast.error(res.error);
         return;
@@ -352,7 +355,37 @@ function Studio() {
               <Choice label="القالب" value={format} onChange={setFormat} options={FORMATS} />
               <Choice label="اللهجة" value={dialect} onChange={setDialect} options={DIALECTS} />
             </div>
-            <Choice label="مدة التغطية" value={length} onChange={setLength} options={LENGTHS} />
+            <div>
+              <span className="mb-2 block text-sm text-muted-foreground">مدة التغطية</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="flex items-center gap-1.5 text-sm">
+                  <input
+                    type="number" min={0} max={20} value={minutes} aria-label="الدقائق"
+                    onChange={(e) => setMinutes(Math.min(20, Math.max(0, Number(e.target.value) || 0)))}
+                    className="h-10 w-16 rounded-xl border border-border bg-ink/60 px-2 text-center outline-none focus:border-primary"
+                  /> دقيقة
+                </label>
+                <label className="flex items-center gap-1.5 text-sm">
+                  <input
+                    type="number" min={0} max={59} step={5} value={secs} aria-label="الثواني"
+                    onChange={(e) => setSecs(Math.min(59, Math.max(0, Number(e.target.value) || 0)))}
+                    className="h-10 w-16 rounded-xl border border-border bg-ink/60 px-2 text-center outline-none focus:border-primary"
+                  /> ثانية
+                </label>
+                <div className="flex gap-1">
+                  {[[0, 30], [1, 0], [3, 0], [5, 0], [10, 0]].map(([m, sx]) => (
+                    <button
+                      key={`${m}-${sx}`} type="button"
+                      onClick={() => { setMinutes(m!); setSecs(sx!); }}
+                      className={`rounded-lg border px-2 py-1 text-xs ${minutes === m && secs === sx ? "border-primary bg-primary/15 text-primary" : "border-border text-muted-foreground"}`}
+                    >
+                      {m ? `${m}د` : `${sx}ث`}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {minutes * 60 + secs < 15 && <p className="mt-1 text-xs text-sand">أقل مدة 15 ثانية.</p>}
+            </div>
 
             <Button variant="hero" size="xl" className="w-full" onClick={generate} disabled={loading}>
               {loading ? <Loader2 className="animate-spin" /> : <Wand2 />}
@@ -482,6 +515,7 @@ function Studio() {
               prep={{ voice: voiceState, anchor: anchorState }}
               call={{ active: calling, speaking: callSpeaking, caption: callCaption }}
               callAudioRef={voiceCall.audioRef}
+              onInterrupt={startCall}
               idleLabel={loading ? "جارٍ تجهيز البث…" : undefined}
             />
             <p className="mt-3 text-center text-xs text-muted-foreground">معاينة فيديو رأسي 9:16 — Reels / TikTok</p>

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, Loader2, Mic2, SlidersHorizontal, Pause, Play, RotateCcw, Volume2, VolumeX } from "lucide-react";
+import { Check, Loader2, Mic, Mic2, SlidersHorizontal, Pause, Play, RotateCcw, Volume2, VolumeX } from "lucide-react";
 import type { Coverage } from "@/lib/coverage";
 import { SCENES, type SceneId } from "@/lib/scenes";
 import { ANCHOR_MASTER_URL, type MediaState } from "@/lib/broadcast";
@@ -30,9 +30,11 @@ type Props = {
   call?: { active: boolean; speaking: boolean; caption: string };
   /** The live call's audio element, so his lips follow his voice on the call too. */
   callAudioRef?: React.RefObject<HTMLAudioElement | null>;
+  /** Open the mic right now, even mid-sentence; the broadcast resumes when the call ends. */
+  onInterrupt?: () => void;
 };
 
-export function BroadcastPlayer({ coverage, scene, audioUrl, anchorUrl, holding, prep, idleLabel, call, callAudioRef }: Props) {
+export function BroadcastPlayer({ coverage, scene, audioUrl, anchorUrl, holding, prep, idleLabel, call, callAudioRef, onInterrupt }: Props) {
   const faceRef = useRef<HTMLDivElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [playing, setPlaying] = useState(false);
@@ -102,8 +104,15 @@ export function BroadcastPlayer({ coverage, scene, audioUrl, anchorUrl, holding,
 
   useEffect(() => () => stop(), []);
   const calling = Boolean(call?.active);
+  const resumeRef = useRef(false);
   useEffect(() => {
-    if (calling) stop();
+    if (calling) {
+      resumeRef.current = playing;
+      stop();
+    } else if (resumeRef.current) {
+      resumeRef.current = false;
+      play();
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [calling]);
 
@@ -346,6 +355,16 @@ export function BroadcastPlayer({ coverage, scene, audioUrl, anchorUrl, holding,
           <p className="text-sm font-semibold">انتهى البث 🎬</p>
           <p className="mt-1 text-xs text-muted-foreground">{coverage!.hashtags.join(" ")}</p>
         </div>
+      )}
+
+      {!calling && live && !ended && !previewTalk && onInterrupt && (
+        <button
+          type="button"
+          onClick={onInterrupt}
+          className="absolute right-3 top-16 z-10 inline-flex items-center gap-1.5 rounded-full bg-primary px-3 py-2 text-xs font-bold text-primary-foreground shadow-lg animate-pulse-live"
+        >
+          <Mic className="size-4" /> قاطعه واسأل
+        </button>
       )}
 
       {/* controls */}

@@ -222,11 +222,12 @@
   left: calc((var(--fx) - 3.4 * var(--fs)) * 1%);
   width: calc(6.8% * var(--fs));
   top: calc(var(--fy) * 1%);
-  height: calc(0.1% + var(--mouth) * 1.05% * var(--fs));
-  border-radius: 50%;
-  background: radial-gradient(ellipse at 50% 35%, oklch(0.28 0.06 20), oklch(0.12 0.02 20) 70%);
-  box-shadow: 0 0 3px 1px oklch(0.2 0.03 20 / 0.6);
-  opacity: min(1, calc(var(--mouth) * 4));
+  height: calc(0.05% + var(--mouth) * 0.55% * var(--fs));
+  border-radius: 45% 45% 50% 50% / 40% 40% 60% 60%;
+  background: radial-gradient(ellipse at 50% 30%, oklch(0.32 0.05 25 / 0.85), oklch(0.18 0.03 25 / 0.7) 55%, transparent 80%);
+  filter: blur(0.6px);
+  mix-blend-mode: multiply;
+  opacity: min(0.8, calc(var(--mouth) * 1.8));
 }
 .anchor-jaw {
   position: absolute;
@@ -236,7 +237,7 @@
     calc((100 - var(--fy) - 4.25 * var(--fs)) * 1%) calc((var(--fx) - 7.5 * var(--fs)) * 1%)
     round 1% 1% 45% 45%
   );
-  transform: translate3d(0, calc(var(--mouth) * 1.05% * var(--fs)), 0);
+  transform: translate3d(0, calc(var(--mouth) * 0.5% * var(--fs)), 0);
   will-change: transform;
 }
 

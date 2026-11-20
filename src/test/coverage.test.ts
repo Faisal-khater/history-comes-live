@@ -49,3 +49,14 @@ describe("full story length", () => {
     expect(chunks.join(" ... ").split(" ... ").length).toBe(20);
   });
 });
+
+import { lengthForSeconds, segmentsForSeconds } from "@/lib/coverage";
+describe("chosen duration", () => {
+  it("treats one minute or less as a short clip", () => {
+    expect(lengthForSeconds(60)).toBe("short");
+    expect(lengthForSeconds(90)).toBe("full");
+  });
+  it("asks for about 15 segments for five minutes", () => {
+    expect(segmentsForSeconds(300)).toEqual({ min: 13, max: 18 });
+  });
+});

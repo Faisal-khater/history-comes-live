@@ -74,20 +74,20 @@ export function useMouthSync(opts: {
           peak = Math.max(raw, peak * 0.995, 0.08);
           floor = raw < floor ? raw : floor + (raw - floor) * 0.002;
           const n = (raw - floor * 1.15) / (peak - floor * 1.15 || 1);
-          measured = n < 0.12 ? 0 : Math.min(1, Math.pow(n, 0.8) * 1.1);
+          measured = n < 0.15 ? 0 : Math.min(0.85, Math.pow(n, 1.1));
         }
         // Silent timeline or unreadable stream: syllable-like opening/closing (~5 per second).
         if (measured < 0) {
           if (t >= sylEnd) {
             sylStart = t;
             sylEnd = t + 140 + Math.random() * 130;
-            sylAmp = Math.random() < 0.12 ? 0 : 0.45 + Math.random() * 0.55;
+            sylAmp = Math.random() < 0.15 ? 0 : 0.25 + Math.random() * 0.45;
           }
           measured = sylAmp * Math.sin(Math.PI * Math.min(1, (t - sylStart) / (sylEnd - sylStart)));
         }
         goal = measured;
       }
-      level += (goal - level) * (goal > level ? 0.7 : 0.45);
+      level += (goal - level) * (goal > level ? 0.45 : 0.3);
       env += (level - env) * 0.04;
       talk += ((speaking ? 1 : 0) - talk) * 0.05;
       // Emphasis: a syllable clearly louder than the running speech -> nod + raised brows.
