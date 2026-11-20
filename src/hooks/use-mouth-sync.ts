@@ -19,6 +19,7 @@ export function useMouthSync(opts: {
   useEffect(() => {
     let raf = 0;
     let level = 0;
+    let round = 0.5; // 0 = wide vowel (ee), 1 = rounded (oo)
     let env = 0; // slow speech envelope
     let talk = 0;
     let nod = 0, brow = 0, hand = 0, handSide = 1;
@@ -67,8 +68,14 @@ export function useMouthSync(opts: {
           analyser.getByteFrequencyData(buf);
           const hz = analyser.context.sampleRate / analyser.fftSize;
           const lo = Math.max(1, Math.floor(250 / hz)), hi = Math.min(buf.length - 1, Math.ceil(3500 / hz));
-          let sum = 0;
-          for (let i = lo; i <= hi; i++) sum += buf[i]!;
+          let sum = 0, low = 0;
+          const mid = Math.round(900 / hz);
+          for (let i = lo; i <= hi; i++) {
+            sum += buf[i]!;
+            if (i < mid) low += buf[i]!;
+          }
+          // Vowel shape: energy in the low band means rounder lips, high band means wider lips.
+          if (sum > 0) round += (low / sum - round) * 0.25;
           const raw = sum / ((hi - lo + 1) * 255);
           // Adaptive range: follow the loudest recent speech so quiet and loud voices both use the full mouth.
           peak = Math.max(raw, peak * 0.995, 0.08);
@@ -87,7 +94,8 @@ export function useMouthSync(opts: {
         }
         goal = measured;
       }
-      level += (goal - level) * (goal > level ? 0.45 : 0.3);
+      // Close fast when he stops or gets interrupted, so the lips never hang open over silence.
+      level += (goal - level) * (goal > level ? 0.5 : speaking ? 0.32 : 0.6);
       env += (level - env) * 0.04;
       talk += ((speaking ? 1 : 0) - talk) * 0.05;
       // Emphasis: a syllable clearly louder than the running speech -> nod + raised brows.
@@ -112,6 +120,7 @@ export function useMouthSync(opts: {
       const el = target.current;
       if (el) {
         el.style.setProperty("--mouth", level.toFixed(3));
+        el.style.setProperty("--round", round.toFixed(3));
         el.style.setProperty("--talk", talk.toFixed(3));
         el.style.setProperty("--nod", nod.toFixed(3));
         el.style.setProperty("--brow", brow.toFixed(3));
