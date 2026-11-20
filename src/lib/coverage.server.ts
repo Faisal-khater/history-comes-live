@@ -1,6 +1,6 @@
-import { editImage, generateResponse, generateSpeech, GatewayError } from "@lovable.dev/ai-gateway";
+import { editImage, generateImage, generateResponse, generateSpeech, GatewayError } from "@lovable.dev/ai-gateway";
 import { ANCHOR_FACE_BASE64, ANCHOR_FACE_MIME } from "./anchor-face.server";
-import { buildAnchorPrompt, coverageJsonSchemaFor, FULL_SEGMENTS, segmentsForSeconds, coverageSchema, type AnchorLook, type Coverage, type CoverageInput } from "./coverage";
+import { buildGuestPrompt, buildPointingPrompt, type GuestInput, buildAnchorPrompt, coverageJsonSchemaFor, FULL_SEGMENTS, segmentsForSeconds, coverageSchema, type AnchorLook, type Coverage, type CoverageInput } from "./coverage";
 
 const FORMAT_TEXT: Record<CoverageInput["format"], string> = {
   breaking: "نشرة أخبار عاجلة: المراسل يفتتح بخبر عاجل ثم يستضيف شاهد عيان ثم يختم",
@@ -104,6 +104,7 @@ export async function createVoice(script: string): Promise<{ audio: string; mime
  */
 export async function createAnchorPortrait(
   look: AnchorLook,
+  pose: "stand" | "point" = "stand",
 ): Promise<{ image: string; mime: string } | { error: string }> {
   try {
     const bytes = Uint8Array.from(atob(ANCHOR_FACE_BASE64), (ch) => ch.charCodeAt(0));
@@ -111,7 +112,7 @@ export async function createAnchorPortrait(
     const res = await editImage({
       model: "openai/gpt-image-2",
       image: face,
-      prompt: buildAnchorPrompt(look),
+      prompt: pose === "point" ? buildPointingPrompt(look) : buildAnchorPrompt(look),
       size: "1024x1536",
       output_format: "jpeg",
       output_compression: 82,
@@ -122,6 +123,25 @@ export async function createAnchorPortrait(
     return { image: item.b64_json, mime: "image/jpeg" };
   } catch (err) {
     console.error("createAnchorPortrait failed", err);
+    return { error: friendlyError(err) };
+  }
+}
+
+export async function createGuestPortrait(g: GuestInput): Promise<{ image: string; mime: string } | { error: string }> {
+  try {
+    const res = await generateImage({
+      model: "openai/gpt-image-2",
+      prompt: buildGuestPrompt(g),
+      size: "1024x1536",
+      output_format: "jpeg",
+      output_compression: 80,
+      quality: "medium",
+    });
+    const item = res.data?.[0];
+    if (!item?.b64_json) return { error: "تعذّر تجهيز الضيف." };
+    return { image: item.b64_json, mime: "image/jpeg" };
+  } catch (err) {
+    console.error("createGuestPortrait failed", err);
     return { error: friendlyError(err) };
   }
 }

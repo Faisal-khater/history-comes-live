@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { coverageInputSchema, anchorLookSchema } from "./coverage";
-import { answerAnchorQuestion, createAnchorPortrait, createCoverage, createVoice } from "./coverage.server";
+import { coverageInputSchema, anchorLookSchema, guestInputSchema } from "./coverage";
+import { answerAnchorQuestion, createAnchorPortrait, createGuestPortrait, createCoverage, createVoice } from "./coverage.server";
 
 export const generateCoverage = createServerFn({ method: "POST" })
   .inputValidator((data) => coverageInputSchema.parse(data))
@@ -12,8 +12,12 @@ export const generateVoice = createServerFn({ method: "POST" })
   .handler(async ({ data }) => createVoice(data.script));
 
 export const generateAnchor = createServerFn({ method: "POST" })
-  .inputValidator((data) => anchorLookSchema.parse(data))
-  .handler(async ({ data }) => createAnchorPortrait(data));
+  .inputValidator((data) => anchorLookSchema.extend({ pose: z.enum(["stand", "point"]).default("stand") }).parse(data))
+  .handler(async ({ data }) => createAnchorPortrait({ costume: data.costume, backdrop: data.backdrop }, data.pose));
+
+export const generateGuest = createServerFn({ method: "POST" })
+  .inputValidator((data) => guestInputSchema.parse(data))
+  .handler(async ({ data }) => createGuestPortrait(data));
 
 export const askAnchor = createServerFn({ method: "POST" })
   .inputValidator((data) =>

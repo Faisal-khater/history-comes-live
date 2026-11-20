@@ -220,3 +220,38 @@ export function buildAnchorPrompt(a: AnchorLook): string {
     "Cinematic natural light, rich period colours. The transformation must be dramatic and obvious at first glance. Photorealistic vertical 9:16 portrait. No text, no logos, no watermarks.",
   ].join(" ");
 }
+
+export const guestInputSchema = z.object({
+  speaker: z.string().trim().min(1).max(120),
+  role: z.enum(["witness", "figure"]),
+  era: z.string().max(200),
+  location: z.string().max(200),
+  backdrop: z.string().max(400),
+});
+export type GuestInput = z.infer<typeof guestInputSchema>;
+
+/** Portrait of a person living inside the event, so guests appear on screen when they answer. */
+export function buildGuestPrompt(g: GuestInput): string {
+  return [
+    `Photorealistic vertical 9:16 portrait of ${g.speaker}, a ${g.role === "figure" ? "historical figure" : "local eyewitness"} living in ${g.era} at ${g.location}, Arabian Peninsula.`,
+    "Period-accurate clothing, head covering and props; weathered realistic skin; looking slightly toward the camera as if answering a reporter's question, mouth closed.",
+    `Shown from the chest up, standing on location: ${g.backdrop}.`,
+    "Cinematic natural light, costume drama still. No modern items, no text, no logos, no watermarks.",
+  ].join(" ");
+}
+
+/** Same anchor, same outfit, turning and pointing to the guest standing behind him. */
+export function buildPointingPrompt(a: AnchorLook): string {
+  return `${buildAnchorPrompt(a)} Pose: he turns his body slightly and points with his open right hand toward a person standing behind him off to the side, as a reporter introducing a guest. Keep the face identical.`;
+}
+
+/** Distinct guest speakers in order of first appearance (the reporter excluded). */
+export function guestSpeakers(c: Pick<Coverage, "segments">, max = 4): { speaker: string; role: "witness" | "figure" }[] {
+  const out: { speaker: string; role: "witness" | "figure" }[] = [];
+  for (const s of c.segments) {
+    if (s.role === "reporter" || out.some((g) => g.speaker === s.speaker)) continue;
+    out.push({ speaker: s.speaker, role: s.role });
+    if (out.length >= max) break;
+  }
+  return out;
+}

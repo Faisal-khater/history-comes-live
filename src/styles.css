@@ -278,3 +278,11 @@
 .shot-pan-l { animation: shot-in 0.9s ease-out, cam-pan-l 10s ease-in-out both; }
 .shot-tilt { animation: shot-in 0.9s ease-out, cam-tilt 10s ease-in-out both; }
 .shot-pull { animation: shot-in 0.9s ease-out, cam-pull 10s ease-in-out both; }
+
+/* Guest on screen: gentle breathing and a slow push-in while he answers. */
+@keyframes guest-talk {
+  0% { transform: scale(1.02) translate3d(0, 0, 0); }
+  50% { transform: scale(1.06) translate3d(-0.6%, -0.4%, 0); }
+  100% { transform: scale(1.04) translate3d(0.4%, 0, 0); }
+}
+.anchor-guest { animation: guest-talk 9s ease-in-out infinite alternate; transform-origin: 50% 30%; }

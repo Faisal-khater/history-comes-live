@@ -6,3 +6,6 @@
 - [x] Anchor lips move with his real voice (broadcast + live call)
 - [x] Head nods, raised brows and hand gestures synced to speech
 - [x] Cinematic film-like camera moves on scene images per story segment
+- [x] Interrupt the anchor mid-broadcast + custom duration
+- [x] Browser lip-sync check (e2e/lip_sync_check.py) per outfit
+- [x] Guests from the event appear on screen; anchor points to them

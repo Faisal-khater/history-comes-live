@@ -32,9 +32,13 @@ type Props = {
   callAudioRef?: React.RefObject<HTMLAudioElement | null>;
   /** Open the mic right now, even mid-sentence; the broadcast resumes when the call ends. */
   onInterrupt?: () => void;
+  /** Portraits of the people inside the event, keyed by speaker name. */
+  guests?: Record<string, string>;
+  /** The anchor in the same outfit pointing to the guest behind him. */
+  pointUrl?: string | null;
 };
 
-export function BroadcastPlayer({ coverage, scene, audioUrl, anchorUrl, holding, prep, idleLabel, call, callAudioRef, onInterrupt }: Props) {
+export function BroadcastPlayer({ coverage, scene, audioUrl, anchorUrl, holding, prep, idleLabel, call, callAudioRef, onInterrupt, guests = {}, pointUrl = null }: Props) {
   const faceRef = useRef<HTMLDivElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [playing, setPlaying] = useState(false);
@@ -170,6 +174,9 @@ export function BroadcastPlayer({ coverage, scene, audioUrl, anchorUrl, holding,
 
   // The anchor fills the frame when he speaks (and before going live); guests get the scene with him in a corner window.
   const anchorFull = previewTalk || calling || !live || !current || current.role === "reporter" || ended;
+  const guestUrl = live && !ended && current && current.role !== "reporter" ? guests[current.speaker] : undefined;
+  // First moments of a guest's turn: the anchor turns and points to the person behind him.
+  const pointing = Boolean(!calling && !previewTalk && guestUrl && pointUrl && segProgress < 0.12);
   const anchorSpeaking = previewTalk ? true : calling ? Boolean(call?.speaking) : live && playing && current?.role === "reporter";
   const showEra = Boolean(viewUrl && eraLoaded);
   useMouthSync({
@@ -204,6 +211,16 @@ export function BroadcastPlayer({ coverage, scene, audioUrl, anchorUrl, holding,
         alt=""
         className={`absolute inset-0 h-full w-full object-cover ${live && playing ? SHOTS[idx % SHOTS.length] : "animate-kenburns"}`}
       />
+
+      {/* the person inside the event answering the anchor */}
+      {guestUrl && (
+        <div className="absolute inset-0">
+          <img key={guestUrl} src={guestUrl} alt={current?.speaker ?? ""} className={`absolute inset-0 h-full w-full object-cover object-[50%_20%] ${playing ? "anchor-guest" : ""}`} />
+        </div>
+      )}
+      {pointing && (
+        <img src={pointUrl!} alt="المذيع يشير إلى الضيف" className="absolute inset-0 h-full w-full object-cover object-[50%_20%] animate-rise" />
+      )}
 
       {/* full-frame anchor */}
       <div className={`absolute inset-0 transition-opacity duration-700 ${anchorFull ? "opacity-100" : "opacity-0"}`}>
@@ -424,6 +441,7 @@ export function BroadcastPlayer({ coverage, scene, audioUrl, anchorUrl, holding,
             return (
               <button
                 key={o.url ?? "base"}
+                data-testid="outfit-option"
                 type="button"
                 onClick={() => {
                   setPick(o.url);

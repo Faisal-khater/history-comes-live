@@ -55,7 +55,12 @@ export function useMouthSync(opts: {
       }
     }
 
+    let lastT = 0;
     function frame(t: number) {
+      // Frame-rate independent smoothing: same lip timing at 20, 60 or 120 fps.
+      const k = Math.min(4, lastT ? (t - lastT) / 16.67 : 1);
+      lastT = t;
+      const ease = (a: number) => 1 - Math.pow(1 - a, k);
       const { target, speaking, getAudio } = latest.current;
       let goal = 0;
       if (speaking) {
@@ -75,7 +80,7 @@ export function useMouthSync(opts: {
             if (i < mid) low += buf[i]!;
           }
           // Vowel shape: energy in the low band means rounder lips, high band means wider lips.
-          if (sum > 0) round += (low / sum - round) * 0.25;
+          if (sum > 0) round += (low / sum - round) * 0.25; // per analyser read
           const raw = sum / ((hi - lo + 1) * 255);
           // Adaptive range: follow the loudest recent speech so quiet and loud voices both use the full mouth.
           peak = Math.max(raw, peak * 0.995, 0.08);
@@ -90,14 +95,16 @@ export function useMouthSync(opts: {
             sylEnd = t + 140 + Math.random() * 130;
             sylAmp = Math.random() < 0.15 ? 0 : 0.25 + Math.random() * 0.45;
           }
-          measured = sylAmp * Math.sin(Math.PI * Math.min(1, (t - sylStart) / (sylEnd - sylStart)));
+          // Lips meet briefly between syllables (last ~30% of each beat), like real speech.
+          const ph = (t - sylStart) / (sylEnd - sylStart);
+          measured = ph > 0.7 ? 0 : sylAmp * Math.sin((Math.PI * ph) / 0.7);
         }
         goal = measured;
       }
       // Close fast when he stops or gets interrupted, so the lips never hang open over silence.
-      level += (goal - level) * (goal > level ? 0.5 : speaking ? 0.32 : 0.6);
-      env += (level - env) * 0.04;
-      talk += ((speaking ? 1 : 0) - talk) * 0.05;
+      level += (goal - level) * ease(goal > level ? 0.5 : speaking ? 0.32 : 0.6);
+      env += (level - env) * ease(0.04);
+      talk += ((speaking ? 1 : 0) - talk) * ease(0.05);
       // Emphasis: a syllable clearly louder than the running speech -> nod + raised brows.
       if (speaking && level > 0.32 && level > env * 1.5 && t - lastPeak > 380) {
         lastPeak = t;
@@ -113,9 +120,9 @@ export function useMouthSync(opts: {
         }
         lastLoud = t;
       }
-      nod *= 0.9;
-      brow *= 0.955;
-      hand *= 0.975;
+      nod *= Math.pow(0.9, k);
+      brow *= Math.pow(0.955, k);
+      hand *= Math.pow(0.975, k);
       const tilt = talk * (Math.sin(t / 1400) * 0.7 + Math.sin(t / 610) * 0.3);
       const el = target.current;
       if (el) {

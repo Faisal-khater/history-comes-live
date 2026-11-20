@@ -9,9 +9,9 @@ import { Logo } from "@/components/site/Logo";
 import { BroadcastPlayer } from "@/components/studio/BroadcastPlayer";
 import { AnchorCall, type CallLine } from "@/components/studio/AnchorCall";
 import { useLiveVoice, type LiveEvent } from "@/hooks/use-live-voice";
-import { askAnchor, generateAnchor, generateCoverage, generateVoice } from "@/lib/coverage.functions";
+import { askAnchor, generateAnchor, generateGuest, generateCoverage, generateVoice } from "@/lib/coverage.functions";
 import { ANCHOR_WAIT_SECONDS, shouldHoldBroadcast, type MediaState } from "@/lib/broadcast";
-import { buildVoiceScript, FACT_LABEL, lengthForSeconds, splitVoiceChunks, type Coverage, type CoverageLength } from "@/lib/coverage";
+import { buildVoiceScript, FACT_LABEL, guestSpeakers, lengthForSeconds, splitVoiceChunks, type Coverage, type CoverageLength } from "@/lib/coverage";
 import { mergeWav } from "@/lib/wav";
 import { DIALECTS, FORMATS, PRESETS, type CoverageFormat, type Dialect, type SceneId } from "@/lib/scenes";
 
@@ -71,6 +71,9 @@ function Studio() {
   const runCoverage = useServerFn(generateCoverage);
   const runVoice = useServerFn(generateVoice);
   const runAnchor = useServerFn(generateAnchor);
+  const runGuest = useServerFn(generateGuest);
+  const [guests, setGuests] = useState<Record<string, string>>({});
+  const [pointUrl, setPointUrl] = useState<string | null>(null);
   const runAsk = useServerFn(askAnchor);
 
   // Live mic call with the anchor.
@@ -221,6 +224,8 @@ function Studio() {
     setAudioUrl(null);
     setAnchorState("idle");
     setAnchorUrl(null);
+    setGuests({});
+    setPointUrl(null);
     setWaitedOut(false);
     const gen = ++genRef.current;
     const t0 = performance.now();
@@ -237,11 +242,35 @@ function Studio() {
       setAnchorState("loading");
       void voice(res.coverage, gen, length);
       void dressAnchor(res.coverage, gen);
+      void castGuests(res.coverage, gen);
     } catch {
       toast.error("تعذّر الاتصال، جرّب مرة ثانية.");
     } finally {
       setLoading(false);
     }
+  }
+
+  /** Portraits for the people inside the event, plus the anchor pointing to them. Never holds the broadcast. */
+  async function castGuests(c: Coverage, gen: number) {
+    const toUrl = (b64: string, mime: string) =>
+      URL.createObjectURL(new Blob([Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0))], { type: mime }));
+    const base = { era: c.era.slice(0, 200), location: c.location.slice(0, 200), backdrop: c.anchor.backdrop.slice(0, 400) };
+    const look = { costume: c.anchor.costume.slice(0, 400), backdrop: c.anchor.backdrop.slice(0, 400), pose: "point" as const };
+    await Promise.all([
+      ...guestSpeakers(c).map(async (g) => {
+        try {
+          const res = await runGuest({ data: { ...base, speaker: g.speaker.slice(0, 120), role: g.role } });
+          if (gen !== genRef.current || "error" in res) return;
+          setGuests((prev) => ({ ...prev, [g.speaker]: toUrl(res.image, res.mime) }));
+        } catch {}
+      }),
+      (async () => {
+        try {
+          const res = await runAnchor({ data: look });
+          if (gen === genRef.current && !("error" in res)) setPointUrl(toUrl(res.image, res.mime));
+        } catch {}
+      })(),
+    ]);
   }
 
   async function dressAnchor(c: Coverage, gen: number) {
@@ -516,6 +545,8 @@ function Studio() {
               call={{ active: calling, speaking: callSpeaking, caption: callCaption }}
               callAudioRef={voiceCall.audioRef}
               onInterrupt={startCall}
+              guests={guests}
+              pointUrl={pointUrl}
               idleLabel={loading ? "جارٍ تجهيز البث…" : undefined}
             />
             <p className="mt-3 text-center text-xs text-muted-foreground">معاينة فيديو رأسي 9:16 — Reels / TikTok</p>

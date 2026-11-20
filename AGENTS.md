@@ -37,3 +37,4 @@ use the editor.
 - The anchor's identity is one master portrait (`src/lib/anchor-face.server.ts` for edits, `src/assets/anchor-master.jpg.asset.json` for display); era looks are always image edits of that master, never fresh generations — keeps the same face across broadcasts.
 - The player holds on a prep screen until voice and era outfit settle (rule in `src/lib/broadcast.ts`, with a timeout fallback to the base look) so the anchor appears already dressed.
 - Live mic calls go browser → `/api/live` relay (`src/lib/live-relay.server.ts`, wired in `src/server.ts` and `live-vite-plugin.ts`) → Gateway Live; deep history questions are delegated to the Responses model there — keeps the key server-side and the socket open for the whole call.
+- Browser checks live in `e2e/*.py` (Playwright, run against the dev server); lip-sync smoothing in `use-mouth-sync.ts` must stay frame-rate independent so the check and slow phones behave alike.
