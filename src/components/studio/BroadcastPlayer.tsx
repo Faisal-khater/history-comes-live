@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, Loader2, Mic, Mic2, SlidersHorizontal, Pause, Play, RotateCcw, Volume2, VolumeX } from "lucide-react";
+import { Check, Loader2, Mic, Mic2, Pause, Play, RotateCcw, Volume2, VolumeX } from "lucide-react";
 import type { Coverage } from "@/lib/coverage";
 import { SCENES, type SceneId } from "@/lib/scenes";
 import { ANCHOR_MASTER_URL, type MediaState } from "@/lib/broadcast";
@@ -59,25 +59,8 @@ export function BroadcastPlayer({ coverage, scene, audioUrl, anchorUrl, holding,
   const [pick, setPick] = useState<string | null | undefined>(undefined);
   const viewUrl = pick === undefined ? anchorUrl : pick;
   const viewEra = viewUrl ? (wardrobe.find((o) => o.url === viewUrl)?.era ?? coverage?.era ?? "base") : "base";
-  // Per-outfit mouth calibration (face centre x, mouth y, size), saved on this device per era.
-  const fitKey = `okaz-mouth-fit:${viewEra}`;
-  const [fit, setFit] = useState<MouthFit>(DEFAULT_FIT);
-  const [tuning, setTuning] = useState(false);
+  const fit = DEFAULT_FIT;
   const [previewTalk, setPreviewTalk] = useState(false);
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem(fitKey);
-      setFit(raw ? { ...DEFAULT_FIT, ...JSON.parse(raw) } : DEFAULT_FIT);
-    } catch {
-      setFit(DEFAULT_FIT);
-    }
-  }, [fitKey]);
-  function updateFit(next: MouthFit) {
-    setFit(next);
-    try {
-      localStorage.setItem(fitKey, JSON.stringify(next));
-    } catch {}
-  }
 
   const segments = coverage?.segments ?? [];
   const weights = useMemo(() => {
@@ -308,7 +291,7 @@ export function BroadcastPlayer({ coverage, scene, audioUrl, anchorUrl, holding,
       {!calling && previewTalk && (
         <div className="absolute inset-x-4 bottom-6 rounded-2xl bg-ink/80 p-3 text-center backdrop-blur">
           <p className="text-sm font-semibold">معاينة: {viewEra === "base" ? "الزي الأساسي" : `زي ${viewEra}`}</p>
-          <p className="mt-0.5 text-[11px] text-sand">{coverage ? "التغطية تنتظر حتى توقف المعاينة" : "اضبط الفم من الأسفل"}</p>
+          <p className="mt-0.5 text-[11px] text-sand">{coverage ? "التغطية تنتظر حتى توقف المعاينة" : "معاينة قبل البث"}</p>
         </div>
       )}
 
@@ -425,16 +408,8 @@ export function BroadcastPlayer({ coverage, scene, audioUrl, anchorUrl, holding,
         >
           <Mic2 className="size-3.5" /> {previewTalk ? "إيقاف المعاينة" : "معاينة المذيع وهو يتكلم"}
         </button>
-        <button
-          type="button"
-          aria-expanded={tuning}
-          onClick={() => setTuning((v) => !v)}
-          className={`flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${tuning ? "border-primary text-primary" : "border-border bg-card hover:border-primary/60"}`}
-        >
-          <SlidersHorizontal className="size-3.5" /> ضبط الفم
-        </button>
       </div>
-      {(previewTalk || tuning) && (wardrobe.length > 0) && (
+      {previewTalk && (wardrobe.length > 0) && (
         <div className="mt-2 flex gap-1.5 overflow-x-auto pb-1 text-xs">
           {[{ era: "base", url: null as string | null }, ...wardrobe].map((o) => {
             const on = (viewUrl ?? null) === o.url;
@@ -457,23 +432,6 @@ export function BroadcastPlayer({ coverage, scene, audioUrl, anchorUrl, holding,
           })}
         </div>
       )}
-      {tuning && (
-        <div className="mt-2 space-y-2.5 rounded-xl border border-border bg-card p-3 text-xs">
-          <p className="text-muted-foreground">
-            ضبط فم المذيع {viewEra !== "base" ? `لزي ${viewEra}` : "لزيه الأساسي"} — يُحفظ لهذا الزي تلقائيًا.
-          </p>
-          <FitSlider label="يمين / يسار" min={40} max={60} step={0.1} value={fit.x} onChange={(x) => updateFit({ ...fit, x })} />
-          <FitSlider label="أعلى / أسفل" min={28} max={42} step={0.1} value={fit.y} onChange={(y) => updateFit({ ...fit, y })} />
-          <FitSlider label="الحجم" min={0.6} max={1.6} step={0.02} value={fit.s} onChange={(s2) => updateFit({ ...fit, s: s2 })} />
-          <FitSlider label="عرض الشفايف" min={0.6} max={1.5} step={0.02} value={fit.w} onChange={(w) => updateFit({ ...fit, w })} />
-          <FitSlider label="فتحة الفك" min={0.3} max={1.6} step={0.02} value={fit.o} onChange={(o) => updateFit({ ...fit, o })} />
-          <FitSlider label="ظل الشفايف" min={0} max={1.6} step={0.02} value={fit.d} onChange={(d) => updateFit({ ...fit, d })} />
-          <div className="flex justify-between">
-            <button type="button" onClick={() => setPreviewTalk(true)} className="text-primary hover:underline">شغّل المعاينة</button>
-            <button type="button" onClick={() => updateFit(DEFAULT_FIT)} className="text-muted-foreground hover:underline">إرجاع الافتراضي</button>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
@@ -483,15 +441,6 @@ const SHOTS = ["shot-push", "shot-pan-r", "shot-tilt", "shot-pan-l", "shot-pull"
 /** x/y/s: position & size; w: lip width; o: jaw opening; d: lip shadow strength. */
 type MouthFit = { x: number; y: number; s: number; w: number; o: number; d: number };
 const DEFAULT_FIT: MouthFit = { x: 50, y: 34.55, s: 1, w: 1, o: 1, d: 1 };
-
-function FitSlider({ label, value, min, max, step, onChange }: { label: string; value: number; min: number; max: number; step: number; onChange: (v: number) => void }) {
-  return (
-    <label className="flex items-center gap-3">
-      <span className="w-20 shrink-0">{label}</span>
-      <input type="range" dir="ltr" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} className="flex-1 accent-[var(--primary)]" />
-    </label>
-  );
-}
 
 function PrepItem({ state, label, fallback }: { state: MediaState; label: string; fallback?: string }) {
   return (
