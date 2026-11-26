@@ -10,3 +10,4 @@
 - [x] Browser lip-sync check (e2e/lip_sync_check.py) per outfit
 - [x] Guests from the event appear on screen; anchor points to them
 - [x] Exhibition invitation poster and scientific project banner (no date/place; Okaz AI and supplied AgentX logo; downloadable PNG and print PDF files)
+- [x] Update exhibition poster and scientific banner with the supplied official Okaz AI logo, preserving AgentX and previous versions.
