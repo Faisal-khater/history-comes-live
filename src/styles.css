@@ -216,28 +216,28 @@
 
 /* Anchor lip sync: --mouth (0..1) is written every frame from the live voice loudness. */
 /* --fx/--fy/--fs: per-outfit calibration of the face centre, mouth line and size (unitless %). */
-.anchor-face { --mouth: 0; --round: 0.5; --fx: 50; --fy: 34.55; --fs: 1; }
+.anchor-face { --mouth: 0; --round: 0.5; --fx: 50; --fy: 34.55; --fs: 1; --fw: 1; --fo: 1; --fd: 1; }
 .anchor-mouth {
   /* Thin soft gap between the lips, never a cartoon hole. */
   position: absolute;
-  --mw: calc(5.2 * var(--fs) * (1.06 - var(--round, 0.5) * 0.22));
+  --mw: calc(5.2 * var(--fs) * var(--fw) * (1.06 - var(--round, 0.5) * 0.22));
   left: calc((var(--fx) - var(--mw) / 2) * 1%);
   width: calc(var(--mw) * 1%);
   top: calc((var(--fy) + 0.05) * 1%);
-  height: calc(var(--mouth) * 0.32% * var(--fs));
+  height: calc(var(--mouth) * 0.32% * var(--fs) * var(--fo));
   border-radius: 50%;
   background: radial-gradient(ellipse at 50% 45%, oklch(0.22 0.04 20 / 0.75), oklch(0.3 0.05 20 / 0.35) 50%, transparent 75%);
   filter: blur(0.8px);
   mix-blend-mode: multiply;
-  opacity: min(0.55, calc(var(--mouth) * 1.2));
+  opacity: min(0.8, calc(var(--mouth) * 1.2 * var(--fd)));
 }
 .anchor-jaw {
   /* Lower face drops with the voice; feathered edges blend into the cheeks and beard. */
   position: absolute;
   inset: 0;
-  -webkit-mask-image: radial-gradient(ellipse calc(7 * var(--fs) * 1%) calc(4.6 * var(--fs) * 1%) at calc(var(--fx) * 1%) calc((var(--fy) + 2.6 * var(--fs)) * 1%), #000 55%, transparent 100%);
-  mask-image: radial-gradient(ellipse calc(7 * var(--fs) * 1%) calc(4.6 * var(--fs) * 1%) at calc(var(--fx) * 1%) calc((var(--fy) + 2.6 * var(--fs)) * 1%), #000 55%, transparent 100%);
-  transform: translate3d(0, calc(var(--mouth) * 0.3% * var(--fs)), 0);
+  -webkit-mask-image: radial-gradient(ellipse calc(7 * var(--fs) * var(--fw) * 1%) calc(4.6 * var(--fs) * 1%) at calc(var(--fx) * 1%) calc((var(--fy) + 2.6 * var(--fs)) * 1%), #000 55%, transparent 100%);
+  mask-image: radial-gradient(ellipse calc(7 * var(--fs) * var(--fw) * 1%) calc(4.6 * var(--fs) * 1%) at calc(var(--fx) * 1%) calc((var(--fy) + 2.6 * var(--fs)) * 1%), #000 55%, transparent 100%);
+  transform: translate3d(0, calc(var(--mouth) * 0.3% * var(--fs) * var(--fo)), 0);
   will-change: transform;
 }
 

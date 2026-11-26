@@ -227,7 +227,7 @@ export function BroadcastPlayer({ coverage, scene, audioUrl, anchorUrl, holding,
         <div className="absolute inset-0 animate-kenburns">
           <div
             ref={faceRef}
-            style={{ "--fx": fit.x, "--fy": fit.y, "--fs": fit.s } as React.CSSProperties}
+            style={{ "--fx": fit.x, "--fy": fit.y, "--fs": fit.s, "--fw": fit.w, "--fo": fit.o, "--fd": fit.d } as React.CSSProperties}
             className={`anchor-face absolute inset-0 origin-[50%_35%] ${anchorSpeaking ? "anchor-live" : "animate-breathe"}`}>
             {anchorLayer("object-[50%_20%]")}
             {/* lip sync: dark mouth opening + the chin/lower lip dropping with the voice */}
@@ -465,6 +465,9 @@ export function BroadcastPlayer({ coverage, scene, audioUrl, anchorUrl, holding,
           <FitSlider label="يمين / يسار" min={40} max={60} step={0.1} value={fit.x} onChange={(x) => updateFit({ ...fit, x })} />
           <FitSlider label="أعلى / أسفل" min={28} max={42} step={0.1} value={fit.y} onChange={(y) => updateFit({ ...fit, y })} />
           <FitSlider label="الحجم" min={0.6} max={1.6} step={0.02} value={fit.s} onChange={(s2) => updateFit({ ...fit, s: s2 })} />
+          <FitSlider label="عرض الشفايف" min={0.6} max={1.5} step={0.02} value={fit.w} onChange={(w) => updateFit({ ...fit, w })} />
+          <FitSlider label="فتحة الفك" min={0.3} max={1.6} step={0.02} value={fit.o} onChange={(o) => updateFit({ ...fit, o })} />
+          <FitSlider label="ظل الشفايف" min={0} max={1.6} step={0.02} value={fit.d} onChange={(d) => updateFit({ ...fit, d })} />
           <div className="flex justify-between">
             <button type="button" onClick={() => setPreviewTalk(true)} className="text-primary hover:underline">شغّل المعاينة</button>
             <button type="button" onClick={() => updateFit(DEFAULT_FIT)} className="text-muted-foreground hover:underline">إرجاع الافتراضي</button>
@@ -477,8 +480,9 @@ export function BroadcastPlayer({ coverage, scene, audioUrl, anchorUrl, holding,
 
 const SHOTS = ["shot-push", "shot-pan-r", "shot-tilt", "shot-pan-l", "shot-pull"];
 
-type MouthFit = { x: number; y: number; s: number };
-const DEFAULT_FIT: MouthFit = { x: 50, y: 34.55, s: 1 };
+/** x/y/s: position & size; w: lip width; o: jaw opening; d: lip shadow strength. */
+type MouthFit = { x: number; y: number; s: number; w: number; o: number; d: number };
+const DEFAULT_FIT: MouthFit = { x: 50, y: 34.55, s: 1, w: 1, o: 1, d: 1 };
 
 function FitSlider({ label, value, min, max, step, onChange }: { label: string; value: number; min: number; max: number; step: number; onChange: (v: number) => void }) {
   return (
