@@ -86,7 +86,7 @@ export function useMouthSync(opts: {
           peak = Math.max(raw, peak * 0.995, 0.08);
           floor = raw < floor ? raw : floor + (raw - floor) * 0.002;
           const n = (raw - floor * 1.15) / (peak - floor * 1.15 || 1);
-          measured = n < 0.15 ? 0 : Math.min(0.85, Math.pow(n, 1.1));
+          measured = n < 0.15 ? 0 : Math.min(0.75, Math.pow(n, 1.25) * 0.9);
         }
         // Silent timeline or unreadable stream: syllable-like opening/closing (~5 per second).
         if (measured < 0) {

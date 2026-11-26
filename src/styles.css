@@ -218,27 +218,26 @@
 /* --fx/--fy/--fs: per-outfit calibration of the face centre, mouth line and size (unitless %). */
 .anchor-face { --mouth: 0; --round: 0.5; --fx: 50; --fy: 34.55; --fs: 1; }
 .anchor-mouth {
+  /* Thin soft gap between the lips, never a cartoon hole. */
   position: absolute;
-  --mw: calc(6.8 * var(--fs) * (1.08 - var(--round, 0.5) * 0.3));
+  --mw: calc(5.2 * var(--fs) * (1.06 - var(--round, 0.5) * 0.22));
   left: calc((var(--fx) - var(--mw) / 2) * 1%);
   width: calc(var(--mw) * 1%);
-  top: calc(var(--fy) * 1%);
-  height: calc(0.05% + var(--mouth) * 0.55% * var(--fs));
-  border-radius: 45% 45% 50% 50% / 40% 40% 60% 60%;
-  background: radial-gradient(ellipse at 50% 30%, oklch(0.32 0.05 25 / 0.85), oklch(0.18 0.03 25 / 0.7) 55%, transparent 80%);
-  filter: blur(0.6px);
+  top: calc((var(--fy) + 0.05) * 1%);
+  height: calc(var(--mouth) * 0.32% * var(--fs));
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 45%, oklch(0.22 0.04 20 / 0.75), oklch(0.3 0.05 20 / 0.35) 50%, transparent 75%);
+  filter: blur(0.8px);
   mix-blend-mode: multiply;
-  opacity: min(0.8, calc(var(--mouth) * 1.8));
+  opacity: min(0.55, calc(var(--mouth) * 1.2));
 }
 .anchor-jaw {
+  /* Lower face drops with the voice; feathered edges blend into the cheeks and beard. */
   position: absolute;
   inset: 0;
-  clip-path: inset(
-    calc((var(--fy) + 0.25 * var(--fs)) * 1%) calc((100 - var(--fx) - 7.5 * var(--fs)) * 1%)
-    calc((100 - var(--fy) - 4.25 * var(--fs)) * 1%) calc((var(--fx) - 7.5 * var(--fs)) * 1%)
-    round 1% 1% 45% 45%
-  );
-  transform: translate3d(0, calc(var(--mouth) * 0.5% * var(--fs)), 0);
+  -webkit-mask-image: radial-gradient(ellipse calc(7 * var(--fs) * 1%) calc(4.6 * var(--fs) * 1%) at calc(var(--fx) * 1%) calc((var(--fy) + 2.6 * var(--fs)) * 1%), #000 55%, transparent 100%);
+  mask-image: radial-gradient(ellipse calc(7 * var(--fs) * 1%) calc(4.6 * var(--fs) * 1%) at calc(var(--fx) * 1%) calc((var(--fy) + 2.6 * var(--fs)) * 1%), #000 55%, transparent 100%);
+  transform: translate3d(0, calc(var(--mouth) * 0.3% * var(--fs)), 0);
   will-change: transform;
 }
 
