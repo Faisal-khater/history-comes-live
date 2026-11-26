@@ -13,3 +13,4 @@
 - [x] Update exhibition poster and scientific banner with the supplied official Okaz AI logo, preserving AgentX and previous versions.
 - [x] Create an English academic exhibition poster based on the supplied two-column reference and solution deck, with official logos and print-ready PDF.
 - [x] Refine English poster visual hierarchy and add consistent vector icons without changing its content.
+- [x] Add Innovator Faisal Al khater and the four team members in English to the academic poster.
