@@ -9,3 +9,4 @@
 - [x] Interrupt the anchor mid-broadcast + custom duration
 - [x] Browser lip-sync check (e2e/lip_sync_check.py) per outfit
 - [x] Guests from the event appear on screen; anchor points to them
+- [x] Exhibition invitation poster and scientific project banner (no date/place; Okaz AI and supplied AgentX logo; downloadable PNG and print PDF files)
