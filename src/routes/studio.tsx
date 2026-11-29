@@ -46,6 +46,8 @@ const FACT_STYLE: Record<Coverage["facts"][number]["status"], string> = {
 
 /** Most guest answers turned into HeyGen clips per broadcast (each one costs HeyGen credit). */
 const MAX_GUEST_CLIPS = 6;
+/** A short take is one answer at most, so testing a 15-second clip costs the least of the HeyGen balance. */
+const guestClipCap = (seconds: number) => (seconds <= 60 ? 1 : MAX_GUEST_CLIPS);
 
 function toBase64(buf: Uint8Array) {
   let bin = "";
@@ -63,7 +65,7 @@ function Studio() {
   const [format, setFormat] = useState<CoverageFormat>(initial.format);
   const [dialect, setDialect] = useState<Dialect>("najdi");
   const [minutes, setMinutes] = useState(0);
-  const [secs, setSecs] = useState(30);
+  const [secs, setSecs] = useState(15);
   const seconds = Math.min(1200, Math.max(15, minutes * 60 + secs));
   const length: CoverageLength = lengthForSeconds(seconds);
   const [scene, setScene] = useState<SceneId>(initial.id);
@@ -255,7 +257,7 @@ function Studio() {
     const todo = coverage.segments
       .map((s, i) => ({ s, i }))
       .filter(({ s, i }) => s.role !== "reporter" && guests[s.speaker] && !guestJobs.current.has(`${gen}:${i}`))
-      .slice(0, Math.max(0, MAX_GUEST_CLIPS - [...guestJobs.current].filter((k) => k.startsWith(`${gen}:`)).length));
+      .slice(0, Math.max(0, guestClipCap(seconds) - [...guestJobs.current].filter((k) => k.startsWith(`${gen}:`)).length));
     for (const { s, i } of todo) {
       guestJobs.current.add(`${gen}:${i}`);
       void (async () => {
@@ -530,7 +532,7 @@ function Studio() {
                   /> ثانية
                 </label>
                 <div className="flex gap-1">
-                  {[[0, 30], [1, 0], [3, 0], [5, 0], [10, 0]].map(([m, sx]) => (
+                  {[[0, 15], [0, 30], [1, 0], [3, 0], [5, 0], [10, 0]].map(([m, sx]) => (
                     <button
                       key={`${m}-${sx}`} type="button"
                       onClick={() => { setMinutes(m!); setSecs(sx!); }}
