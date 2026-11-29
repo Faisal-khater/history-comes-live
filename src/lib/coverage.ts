@@ -67,7 +67,7 @@ export const coverageJsonSchema = {
       properties: {
         costume: {
           type: "string",
-          description: "وصف بالإنجليزية (18 إلى 35 كلمة) لزي المذيع في هذا الزمن والمكان، يجب أن يختلف بوضوح من أول نظرة عن مذيع حديث بثوب أبيض وشماغ أحمر: لباس خارجي مميز للحقبة بألوان غالبة غير الأبيض (بشت أو دقلة أو فروة أو درع أو عباءة صوف)، تسريحة أو غطاء رأس الحقبة (جدايل، عصابة، عمامة، خوذة…) بغير الشماغ الأحمر، وقطعتان على الأقل من إكسسوارات الحقبة (سيف، خنجر، محزم رصاص، بندقية فتيل، رمح، دلة، قلم وقرطاس…)",
+          description: "وصف بالإنجليزية (18 إلى 35 كلمة) لزي المذيع يطابق الطلب حرفياً: إذا ذكر الطلب دوراً أو مهنة أو زياً (رائد فضاء، طيار، غواص، جندي، طبيب…) فالبس المذيع ذلك الزي بالكامل بخوذته وأدواته ولو كان حديثاً أو مستقبلياً؛ وإلا فزي الحقبة والمكان: لباس خارجي مميز بغير الثوب الأبيض والشماغ الأحمر، غطاء رأس الحقبة، وقطعتان على الأقل من إكسسواراتها",
         },
         backdrop: {
           type: "string",
@@ -212,12 +212,12 @@ export function buildAnchorPrompt(a: AnchorLook): string {
   return [
     "Keep the exact same person: identical face, identity, skin tone and beard. Do not alter the face.",
     "Keep the exact same camera framing, head size and head position as the reference image (face centered, mouth at the same spot), with the mouth closed and lips relaxed.",
-    "Transform him into a historical figure living in this era, like a costume drama still.",
-    `Dress him in this period outfit, replacing his clothes and head covering entirely: ${a.costume}.`,
-    "He must NOT wear a plain white thobe and must NOT wear a red-and-white checkered shemagh; no modern clothing, lapel microphone, desk or studio.",
+    "Transform him into the character of this event, like a film still.",
+    `Dress him exactly in this outfit, replacing his clothes and head covering entirely (if it is a spacesuit, uniform or modern gear, show it fully, never a thobe): ${a.costume}.`,
+    "He must NOT wear a plain white thobe and must NOT wear a red-and-white checkered shemagh unless the outfit says so; no lapel microphone, desk or studio.",
     "Show him from the waist up so the whole outfit and the period props are clearly visible.",
     `Replace the whole background with an on-location scene: ${a.backdrop}.`,
-    "Cinematic natural light, rich period colours. The transformation must be dramatic and obvious at first glance. Photorealistic vertical 9:16 portrait. No text, no logos, no watermarks.",
+    "Cinematic light, rich colours. The transformation must be dramatic and obvious at first glance. Photorealistic vertical 9:16 portrait. No text, no logos, no watermarks.",
   ].join(" ");
 }
 
