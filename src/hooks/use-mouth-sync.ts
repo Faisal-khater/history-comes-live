@@ -86,7 +86,7 @@ export function useMouthSync(opts: {
           peak = Math.max(raw, peak * 0.995, 0.08);
           floor = raw < floor ? raw : floor + (raw - floor) * 0.002;
           const n = (raw - floor * 1.15) / (peak - floor * 1.15 || 1);
-          measured = n < 0.15 ? 0 : Math.min(0.75, Math.pow(n, 1.25) * 0.9);
+          measured = n < 0.12 ? 0 : Math.min(0.85, Math.pow(n, 1.1) * 1.05);
         }
         // Silent timeline or unreadable stream: syllable-like opening/closing (~5 per second).
         if (measured < 0) {
@@ -113,16 +113,16 @@ export function useMouthSync(opts: {
       }
       // Hand gesture at the start of a phrase (after a short pause) and now and then while explaining.
       if (speaking && level > 0.2) {
-        if ((t - lastLoud > 450 || t - lastGesture > 2600) && t - lastGesture > 1200) {
+        if ((t - lastLoud > 300 || t - lastGesture > 1500) && t - lastGesture > 700) {
           lastGesture = t;
-          hand = 0.6 + Math.random() * 0.4;
-          handSide = Math.random() < 0.5 ? -1 : 1;
+          hand = 0.75 + Math.random() * 0.25;
+          handSide = -handSide; // alternate sides like a real presenter
         }
         lastLoud = t;
       }
       nod *= Math.pow(0.9, k);
       brow *= Math.pow(0.955, k);
-      hand *= Math.pow(0.975, k);
+      hand *= Math.pow(0.965, k);
       const tilt = talk * (Math.sin(t / 1400) * 0.7 + Math.sin(t / 610) * 0.3);
       const el = target.current;
       if (el) {

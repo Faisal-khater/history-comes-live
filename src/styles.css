@@ -224,7 +224,7 @@
   left: calc((var(--fx) - var(--mw) / 2) * 1%);
   width: calc(var(--mw) * 1%);
   top: calc((var(--fy) + 0.05) * 1%);
-  height: calc(var(--mouth) * 0.32% * var(--fs) * var(--fo));
+  height: calc(var(--mouth) * 0.46% * var(--fs) * var(--fo));
   border-radius: 50%;
   background: radial-gradient(ellipse at 50% 45%, oklch(0.22 0.04 20 / 0.75), oklch(0.3 0.05 20 / 0.35) 50%, transparent 75%);
   filter: blur(0.8px);
@@ -237,7 +237,7 @@
   inset: 0;
   -webkit-mask-image: radial-gradient(ellipse calc(7 * var(--fs) * var(--fw) * 1%) calc(4.6 * var(--fs) * 1%) at calc(var(--fx) * 1%) calc((var(--fy) + 2.6 * var(--fs)) * 1%), #000 55%, transparent 100%);
   mask-image: radial-gradient(ellipse calc(7 * var(--fs) * var(--fw) * 1%) calc(4.6 * var(--fs) * 1%) at calc(var(--fx) * 1%) calc((var(--fy) + 2.6 * var(--fs)) * 1%), #000 55%, transparent 100%);
-  transform: translate3d(0, calc(var(--mouth) * 0.3% * var(--fs) * var(--fo)), 0);
+  transform: translate3d(0, calc(var(--mouth) * 0.48% * var(--fs) * var(--fo)), 0);
   will-change: transform;
 }
 
@@ -262,13 +262,13 @@
 .anchor-hands {
   position: absolute;
   inset: 0;
-  clip-path: inset(70% 18% 19% 18% round 6%);
+  clip-path: inset(64% 12% 14% 12% round 8%);
   transform-origin: 50% 78%;
   transform:
-    translate3d(calc(var(--hand) * 0.6%), calc(var(--hand-lift) * -1.4%), 0)
-    rotate(calc(var(--hand) * 2.2deg))
-    scale(calc(1 + var(--hand-lift) * 0.025));
-  transition: transform 160ms ease-out;
+    translate3d(calc(var(--hand) * 1.6%), calc(var(--hand-lift) * -3.2%), 0)
+    rotate(calc(var(--hand) * 5deg))
+    scale(calc(1 + var(--hand-lift) * 0.05));
+  transition: transform 120ms ease-out;
 }
 
 /* Cinematic shots for the scene image, one per story beat. */
