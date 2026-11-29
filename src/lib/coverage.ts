@@ -233,7 +233,7 @@ export type GuestInput = z.infer<typeof guestInputSchema>;
 /** Portrait of a person living inside the event, so guests appear on screen when they answer. */
 export function buildGuestPrompt(g: GuestInput): string {
   return [
-    `Photorealistic vertical 9:16 portrait of ${g.speaker}, a ${g.role === "figure" ? "historical figure" : "local eyewitness"} living in ${g.era} at ${g.location}, Arabian Peninsula.`,
+    `Photorealistic vertical 9:16 portrait of ${g.speaker}, a ${g.role === "figure" ? "historical figure" : "local eyewitness"} living in ${g.era} at ${g.location}, with the ethnicity, clothing and setting true to that place and era.`,
     "Period-accurate clothing, head covering and props; weathered realistic skin; looking slightly toward the camera as if answering a reporter's question, mouth closed.",
     `Shown from the chest up, standing on location: ${g.backdrop}.`,
     "Cinematic natural light, costume drama still. No modern items, no text, no logos, no watermarks.",
