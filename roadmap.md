@@ -14,3 +14,4 @@
 - [x] Create an English academic exhibition poster based on the supplied two-column reference and solution deck, with official logos and print-ready PDF.
 - [x] Refine English poster visual hierarchy and add consistent vector icons without changing its content.
 - [x] Add Innovator Faisal Al khater and the four team members in English to the academic poster.
+- [x] Design standalone Okaz AI brand visuals (wide, tall, square) as images only — nothing added to the site
