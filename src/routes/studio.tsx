@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { ArrowRight, Check, Copy, Loader2, Mic, Shirt, ShieldCheck, Sparkles, Timer, Wand2 } from "lucide-react";
+import { ArrowRight, Check, Copy, Download, Loader2, Mic, Shirt, ShieldCheck, Sparkles, Timer, Wand2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Logo } from "@/components/site/Logo";
@@ -13,6 +13,7 @@ import { askAnchor, checkTalkingVideo, generateAnchor, generateGuest, generateCo
 import { ANCHOR_MASTER_URL, ANCHOR_WAIT_SECONDS, segmentWeights, shouldHoldBroadcast, type MediaState } from "@/lib/broadcast";
 import { buildVoiceScript, FACT_LABEL, guestSpeakers, lengthForSeconds, splitVoiceChunks, type Coverage, type CoverageLength } from "@/lib/coverage";
 import { mergeWav, sliceWav } from "@/lib/wav";
+import { exportBroadcastVideo } from "@/lib/export-video";
 import { DIALECTS, FORMATS, PRESETS, type CoverageFormat, type Dialect, type SceneId } from "@/lib/scenes";
 
 type Search = { preset?: SceneId };
@@ -92,6 +93,7 @@ function Studio() {
   const [talkUrl, setTalkUrl] = useState<string | null>(null);
   const [talkState, setTalkState] = useState<MediaState>("idle");
   const [guestVideos, setGuestVideos] = useState<Record<number, string>>({});
+  const [exporting, setExporting] = useState<number | null>(null); // 0..1 while recording the one-file video
   const guestJobs = useRef(new Set<string>()); // "gen:segment" already sent to HeyGen
 
   // Live mic call with the anchor.
@@ -426,6 +428,29 @@ function Studio() {
     }
   }
 
+  async function downloadVideo() {
+    if (!coverage || !audioUrl || !talkUrl || exporting !== null) return;
+    setExporting(0);
+    try {
+      const { blob, ext } = await exportBroadcastVideo({
+        audioUrl,
+        anchorVideoUrl: talkUrl,
+        segments: coverage.segments,
+        guestVideos,
+        onProgress: setExporting,
+      });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `okaz-broadcast.${ext}`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+    } catch {
+      toast.error("تعذّر تجهيز الفيديو، جرّب مرة ثانية.");
+    } finally {
+      setExporting(null);
+    }
+  }
+
   async function copyScript() {
     if (!coverage) return;
     const text = [coverage.headline, "", ...coverage.segments.map((s) => `${s.speaker}: ${s.line}`), "", coverage.hashtags.join(" ")].join("\n");
@@ -655,6 +680,15 @@ function Studio() {
               idleLabel={loading ? "جارٍ تجهيز البث…" : undefined}
             />
             <p className="mt-3 text-center text-xs text-muted-foreground">معاينة فيديو رأسي 9:16 — Reels / TikTok</p>
+            {coverage && audioUrl && talkUrl && (
+              <div className="mt-3 text-center">
+                <Button variant="outline" size="sm" disabled={exporting !== null} onClick={() => void downloadVideo()}>
+                  {exporting !== null ? <Loader2 className="animate-spin" /> : <Download />}
+                  {exporting !== null ? `جارٍ تجهيز الفيديو… ${Math.round(exporting * 100)}٪` : "تنزيل البث كفيديو واحد"}
+                </Button>
+                {exporting !== null && <p className="mt-2 text-xs text-muted-foreground">يتسجّل بنفس مدة البث — خلّ الصفحة مفتوحة.</p>}
+              </div>
+            )}
             <AnchorCall
               voice={voiceCall}
               lines={callLines}
