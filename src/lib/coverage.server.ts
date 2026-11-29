@@ -1,3 +1,4 @@
+import { humainSpeech } from "./humain.server";
 import { editImage, generateImage, generateResponse, generateSpeech, GatewayError } from "@lovable.dev/ai-gateway";
 import { ANCHOR_FACE_BASE64, ANCHOR_FACE_MIME } from "./anchor-face.server";
 import { buildGuestPrompt, buildPointingPrompt, type GuestInput, buildAnchorPrompt, coverageJsonSchemaFor, FULL_SEGMENTS, segmentsForSeconds, coverageSchema, type AnchorLook, type Coverage, type CoverageInput } from "./coverage";
@@ -72,6 +73,9 @@ export async function createCoverage(input: CoverageInput): Promise<{ coverage: 
 
 export async function createVoice(script: string): Promise<{ audio: string; mime: string } | { error: string }> {
   try {
+    // HUMAIN Voice first (native Saudi dialect); the Gateway voice is the fallback.
+    const humain = await humainSpeech(script);
+    if (humain) return humain;
     const bin = await generateSpeech({
       model: "google/gemini-3.1-flash-tts-preview",
       contents: [
