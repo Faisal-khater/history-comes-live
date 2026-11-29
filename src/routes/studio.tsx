@@ -62,8 +62,8 @@ function Studio() {
   const [prompt, setPrompt] = useState(initial.prompt);
   const [format, setFormat] = useState<CoverageFormat>(initial.format);
   const [dialect, setDialect] = useState<Dialect>("najdi");
-  const [minutes, setMinutes] = useState(5);
-  const [secs, setSecs] = useState(0);
+  const [minutes, setMinutes] = useState(0);
+  const [secs, setSecs] = useState(30);
   const seconds = Math.min(1200, Math.max(15, minutes * 60 + secs));
   const length: CoverageLength = lengthForSeconds(seconds);
   const [scene, setScene] = useState<SceneId>(initial.id);
