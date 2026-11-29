@@ -36,3 +36,30 @@ export function mergeWav(clips: Uint8Array[], fallbackRate = 24000): Blob {
   w(36, "data"); h.setUint32(40, len, true);
   return new Blob([h.buffer, ...parts.map((p) => p.slice().buffer)], { type: "audio/wav" });
 }
+
+/** Cuts the part of a 16-bit PCM WAV between two fractions (0..1) of its length into a new WAV. */
+export function sliceWav(wav: Uint8Array, from: number, to: number): Uint8Array {
+  const v = new DataView(wav.buffer, wav.byteOffset, wav.byteLength);
+  const tag = (o: number) => String.fromCharCode(wav[o]!, wav[o + 1]!, wav[o + 2]!, wav[o + 3]!);
+  let o = 12, fmt = -1, data = -1, size = 0;
+  while (o + 8 <= wav.length) {
+    const id = tag(o), sz = v.getUint32(o + 4, true);
+    if (id === "fmt ") fmt = o + 8;
+    if (id === "data") { data = o + 8; size = Math.min(sz, wav.length - data); break; }
+    o += 8 + sz + (sz % 2);
+  }
+  if (fmt < 0 || data < 0) throw new Error("Not a WAV");
+  const align = v.getUint16(fmt + 12, true) || 2;
+  const cut = (f: number) => Math.floor((Math.min(1, Math.max(0, f)) * size) / align) * align;
+  const pcm = wav.subarray(data + cut(from), data + cut(to));
+  const out = new Uint8Array(44 + pcm.length);
+  out.set(wav.subarray(0, 36)); // RIFF + fmt chunk (16-byte PCM fmt)
+  out.set(wav.subarray(fmt - 8, fmt + 16), 12);
+  const h = new DataView(out.buffer);
+  h.setUint32(16, 16, true);
+  out.set([0x64, 0x61, 0x74, 0x61], 36);
+  h.setUint32(40, pcm.length, true);
+  h.setUint32(4, 36 + pcm.length, true);
+  out.set(pcm, 44);
+  return out;
+}

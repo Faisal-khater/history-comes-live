@@ -16,3 +16,15 @@ export function shouldHoldBroadcast(s: { voice: MediaState; anchor: MediaState; 
   if (s.timedOut) return false;
   return s.voice === "loading" || s.anchor === "loading";
 }
+
+/** Share of the broadcast each segment takes (0..1), by line length; the player and guest clips use the same split. */
+export function segmentWeights(segments: { line: string }[]) {
+  const lens = segments.map((s) => Math.max(20, s.line.length));
+  const total = lens.reduce((a, b) => a + b, 0) || 1;
+  let acc = 0;
+  return lens.map((l) => {
+    const start = acc / total;
+    acc += l;
+    return { start, end: acc / total };
+  });
+}

@@ -10,9 +10,9 @@ import { BroadcastPlayer } from "@/components/studio/BroadcastPlayer";
 import { AnchorCall, type CallLine } from "@/components/studio/AnchorCall";
 import { useLiveVoice, type LiveEvent } from "@/hooks/use-live-voice";
 import { askAnchor, checkTalkingVideo, generateAnchor, generateGuest, generateCoverage, generateVoice, startTalkingVideo } from "@/lib/coverage.functions";
-import { ANCHOR_MASTER_URL, ANCHOR_WAIT_SECONDS, shouldHoldBroadcast, type MediaState } from "@/lib/broadcast";
+import { ANCHOR_MASTER_URL, ANCHOR_WAIT_SECONDS, segmentWeights, shouldHoldBroadcast, type MediaState } from "@/lib/broadcast";
 import { buildVoiceScript, FACT_LABEL, guestSpeakers, lengthForSeconds, splitVoiceChunks, type Coverage, type CoverageLength } from "@/lib/coverage";
-import { mergeWav } from "@/lib/wav";
+import { mergeWav, sliceWav } from "@/lib/wav";
 import { DIALECTS, FORMATS, PRESETS, type CoverageFormat, type Dialect, type SceneId } from "@/lib/scenes";
 
 type Search = { preset?: SceneId };
@@ -42,6 +42,18 @@ const FACT_STYLE: Record<Coverage["facts"][number]["status"], string> = {
   oral: "bg-sand/15 text-sand border-sand/30",
   estimated: "bg-muted text-muted-foreground border-border",
 };
+
+/** Most guest answers turned into HeyGen clips per broadcast (each one costs HeyGen credit). */
+const MAX_GUEST_CLIPS = 6;
+
+function toBase64(buf: Uint8Array) {
+  let bin = "";
+  for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+async function toB64(blob: Blob) {
+  return { data: toBase64(new Uint8Array(await blob.arrayBuffer())), type: blob.type };
+}
 
 function Studio() {
   const { preset } = Route.useSearch();
@@ -79,6 +91,8 @@ function Studio() {
   const runTalkCheck = useServerFn(checkTalkingVideo);
   const [talkUrl, setTalkUrl] = useState<string | null>(null);
   const [talkState, setTalkState] = useState<MediaState>("idle");
+  const [guestVideos, setGuestVideos] = useState<Record<number, string>>({});
+  const guestJobs = useRef(new Set<string>()); // "gen:segment" already sent to HeyGen
 
   // Live mic call with the anchor.
   const [callLines, setCallLines] = useState<CallLine[]>([]);
@@ -231,6 +245,47 @@ function Studio() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [audioUrl, voiceState, anchorState, talkState]);
 
+  // Guests answer on camera: each guest line's slice of the voice track becomes a lip-synced HeyGen clip of that guest.
+  useEffect(() => {
+    if (!coverage || !audioUrl || voiceState !== "ready") return;
+    const gen = genRef.current;
+    const weights = segmentWeights(coverage.segments);
+    const todo = coverage.segments
+      .map((s, i) => ({ s, i }))
+      .filter(({ s, i }) => s.role !== "reporter" && guests[s.speaker] && !guestJobs.current.has(`${gen}:${i}`))
+      .slice(0, Math.max(0, MAX_GUEST_CLIPS - [...guestJobs.current].filter((k) => k.startsWith(`${gen}:`)).length));
+    for (const { s, i } of todo) {
+      guestJobs.current.add(`${gen}:${i}`);
+      void (async () => {
+        try {
+          const wav = new Uint8Array(await (await fetch(audioUrl)).arrayBuffer());
+          const clip = sliceWav(wav, weights[i]!.start, weights[i]!.end);
+          const img = await toB64(await (await fetch(guests[s.speaker]!)).blob());
+          const url = await heygenClip(img, toBase64(clip), gen);
+          if (url && gen === genRef.current) setGuestVideos((prev) => ({ ...prev, [i]: url }));
+        } catch {}
+      })();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [coverage, audioUrl, voiceState, guests]);
+
+  /** Sends a portrait + speech to HeyGen and waits (up to ~24 min) for the finished clip. */
+  async function heygenClip(img: { data: string; type: string }, audioB64: string, gen: number): Promise<string | null> {
+    const mt = (img.type === "image/jpeg" || img.type === "image/webp" ? img.type : "image/png") as "image/png" | "image/jpeg" | "image/webp";
+    const res = await runTalkStart({ data: { image: { type: "base64", media_type: mt, data: img.data }, audio: { type: "base64", media_type: "audio/wav", data: audioB64 } } });
+    if ("error" in res) {
+      console.warn("Talking video:", res.error);
+      return null;
+    }
+    for (let n = 0; n < 180 && gen === genRef.current; n++) {
+      await new Promise((r) => setTimeout(r, 8000));
+      const st = await runTalkCheck({ data: { videoId: res.videoId } });
+      if (st.status === "completed") return st.url;
+      if (st.status === "failed") return null;
+    }
+    return null;
+  }
+
   // Outfit URLs are kept for the session so the player's wardrobe preview can reuse them.
 
   // Don't keep the audience waiting forever on the outfit: go live in the base look.
@@ -268,6 +323,7 @@ function Studio() {
     setVoiceState("idle");
     setAudioUrl(null);
     setTalkUrl(null);
+    setGuestVideos({});
     setTalkState("idle");
     setAnchorState("idle");
     setAnchorUrl(null);
@@ -587,6 +643,7 @@ function Studio() {
               scene={scene}
               audioUrl={audioUrl}
               talkingVideoUrl={talkUrl}
+              guestVideos={guestVideos}
               anchorUrl={anchorUrl}
               holding={holding}
               prep={{ voice: voiceState, anchor: anchorState }}

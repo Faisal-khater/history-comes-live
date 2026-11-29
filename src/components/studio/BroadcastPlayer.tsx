@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Loader2, Mic, Mic2, Pause, Play, RotateCcw, Volume2, VolumeX } from "lucide-react";
 import type { Coverage } from "@/lib/coverage";
 import { SCENES, type SceneId } from "@/lib/scenes";
-import { ANCHOR_MASTER_URL, type MediaState } from "@/lib/broadcast";
+import { ANCHOR_MASTER_URL, segmentWeights, type MediaState } from "@/lib/broadcast";
 import { useMouthSync } from "@/hooks/use-mouth-sync";
 
 const ROLE_LABEL: Record<Coverage["segments"][number]["role"], string> = {
@@ -22,6 +22,8 @@ type Props = {
   audioUrl: string | null;
   /** Real lip-synced video of the anchor saying the whole track (HeyGen), played in step with the audio. */
   talkingVideoUrl?: string | null;
+  /** Lip-synced HeyGen clips of guests, keyed by segment index; each covers exactly that segment of the audio. */
+  guestVideos?: Record<number, string>;
   /** The anchor re-dressed for this coverage's era; null until it arrives. */
   anchorUrl: string | null;
   /** True while the voice / era outfit are still being made: show the prep screen, don't play. */
@@ -40,9 +42,11 @@ type Props = {
   pointUrl?: string | null;
 };
 
-export function BroadcastPlayer({ coverage, scene, audioUrl, talkingVideoUrl = null, anchorUrl, holding, prep, idleLabel, call, callAudioRef, onInterrupt, guests = {}, pointUrl = null }: Props) {
+export function BroadcastPlayer({ coverage, scene, audioUrl, talkingVideoUrl = null, guestVideos = {}, anchorUrl, holding, prep, idleLabel, call, callAudioRef, onInterrupt, guests = {}, pointUrl = null }: Props) {
   const faceRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const guestVideoRef = useRef<HTMLVideoElement | null>(null);
+  const [guestVideoReady, setGuestVideoReady] = useState<string | null>(null);
   const [videoReady, setVideoReady] = useState(false);
   useEffect(() => setVideoReady(false), [talkingVideoUrl]);
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -68,16 +72,7 @@ export function BroadcastPlayer({ coverage, scene, audioUrl, talkingVideoUrl = n
   const [previewTalk, setPreviewTalk] = useState(false);
 
   const segments = coverage?.segments ?? [];
-  const weights = useMemo(() => {
-    const lens = segments.map((s) => Math.max(20, s.line.length));
-    const total = lens.reduce((a, b) => a + b, 0) || 1;
-    let acc = 0;
-    return lens.map((l) => {
-      const start = acc / total;
-      acc += l;
-      return { start, end: acc / total };
-    });
-  }, [segments]);
+  const weights = useMemo(() => segmentWeights(segments), [segments]);
   const silentTotal = useMemo(() => segments.reduce((a, s) => a + silentDuration(s.line), 0), [segments]);
 
   useEffect(() => setEraLoaded(false), [viewUrl]);
@@ -114,6 +109,13 @@ export function BroadcastPlayer({ coverage, scene, audioUrl, talkingVideoUrl = n
       if (a.duration && isFinite(a.duration)) setProgress(Math.min(1, a.currentTime / a.duration));
       const v = videoRef.current;
       if (v && v.readyState >= 2 && Math.abs(v.currentTime - a.currentTime) > 0.25) v.currentTime = a.currentTime;
+      const gv = guestVideoRef.current;
+      const gStart = Number(gv?.dataset["start"] ?? NaN);
+      if (gv && a.duration && isFinite(gStart)) {
+        const want = a.currentTime - gStart * a.duration;
+        if (want >= 0 && gv.readyState >= 2 && Math.abs(gv.currentTime - want) > 0.25) gv.currentTime = want;
+        if (gv.paused && !a.paused) void gv.play().catch(() => {});
+      }
       if (a.ended) {
         v?.pause();
         setPlaying(false);
@@ -155,6 +157,7 @@ export function BroadcastPlayer({ coverage, scene, audioUrl, talkingVideoUrl = n
   function stop() {
     audioRef.current?.pause();
     videoRef.current?.pause();
+    guestVideoRef.current?.pause();
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
     rafRef.current = null;
     setPlaying(false);
@@ -172,6 +175,7 @@ export function BroadcastPlayer({ coverage, scene, audioUrl, talkingVideoUrl = n
   // The anchor fills the frame when he speaks (and before going live); guests get the scene with him in a corner window.
   const anchorFull = previewTalk || calling || !live || !current || current.role === "reporter" || ended;
   const guestUrl = live && !ended && current && current.role !== "reporter" ? guests[current.speaker] : undefined;
+  const guestClip = guestUrl && withAudioRef.current ? guestVideos[idx] : undefined;
   // First moments of a guest's turn: the anchor turns and points to the person behind him.
   const pointing = Boolean(!calling && !previewTalk && guestUrl && pointUrl && segProgress < 0.12);
   const anchorSpeaking = previewTalk ? true : calling ? Boolean(call?.speaking) : live && playing && current?.role === "reporter";
@@ -213,6 +217,19 @@ export function BroadcastPlayer({ coverage, scene, audioUrl, talkingVideoUrl = n
       {guestUrl && (
         <div className="absolute inset-0">
           <img key={guestUrl} src={guestUrl} alt={current?.speaker ?? ""} className={`absolute inset-0 h-full w-full object-cover object-[50%_20%] ${playing ? "anchor-guest" : ""}`} />
+          {guestClip && (
+            <video
+              key={guestClip}
+              ref={guestVideoRef}
+              src={guestClip}
+              data-start={w?.start ?? 0}
+              muted
+              playsInline
+              preload="auto"
+              onLoadedData={() => setGuestVideoReady(guestClip)}
+              className={`absolute inset-0 h-full w-full object-cover object-[50%_20%] transition-opacity duration-300 ${guestVideoReady === guestClip ? "opacity-100" : "opacity-0"}`}
+            />
+          )}
         </div>
       )}
       {pointing && (
