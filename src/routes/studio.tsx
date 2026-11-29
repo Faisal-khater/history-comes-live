@@ -192,7 +192,7 @@ function Studio() {
       setAsking(false);
     }
   }
-  const holding = Boolean(coverage) && shouldHoldBroadcast({ voice: voiceState, anchor: anchorState, timedOut: waitedOut });
+  const holding = Boolean(coverage) && shouldHoldBroadcast({ voice: voiceState, anchor: anchorState, talk: talkState, timedOut: waitedOut });
 
   useEffect(() => {
     if (!loading) return;
@@ -646,7 +646,7 @@ function Studio() {
               guestVideos={guestVideos}
               anchorUrl={anchorUrl}
               holding={holding}
-              prep={{ voice: voiceState, anchor: anchorState }}
+              prep={{ voice: voiceState, anchor: anchorState, talk: talkState }}
               call={{ active: calling, speaking: callSpeaking, caption: callCaption }}
               callAudioRef={voiceCall.audioRef}
               onInterrupt={startCall}

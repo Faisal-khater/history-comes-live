@@ -28,6 +28,9 @@ describe("era anchor", () => {
   it("holds the broadcast until the outfit is ready", () => {
     expect(shouldHoldBroadcast({ voice: "ready", anchor: "loading", timedOut: false })).toBe(true);
     expect(shouldHoldBroadcast({ voice: "ready", anchor: "ready", timedOut: false })).toBe(false);
+    expect(shouldHoldBroadcast({ voice: "ready", anchor: "ready", talk: "loading", timedOut: false })).toBe(true);
+    expect(shouldHoldBroadcast({ voice: "ready", anchor: "ready", talk: "error", timedOut: false })).toBe(false);
+    expect(shouldHoldBroadcast({ voice: "ready", anchor: "ready", talk: "loading", timedOut: true })).toBe(false);
   });
 
   it("goes live in the base look once the wait times out or the outfit fails", () => {

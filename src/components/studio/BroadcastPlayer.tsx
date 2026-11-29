@@ -28,7 +28,7 @@ type Props = {
   anchorUrl: string | null;
   /** True while the voice / era outfit are still being made: show the prep screen, don't play. */
   holding: boolean;
-  prep: { voice: MediaState; anchor: MediaState };
+  prep: { voice: MediaState; anchor: MediaState; talk?: MediaState };
   idleLabel?: string | undefined;
   /** A live mic call with the anchor is on: pause the broadcast and keep him full-frame. */
   call?: { active: boolean; speaking: boolean; caption: string };
@@ -109,6 +109,7 @@ export function BroadcastPlayer({ coverage, scene, audioUrl, talkingVideoUrl = n
       if (a.duration && isFinite(a.duration)) setProgress(Math.min(1, a.currentTime / a.duration));
       const v = videoRef.current;
       if (v && v.readyState >= 2 && Math.abs(v.currentTime - a.currentTime) > 0.25) v.currentTime = a.currentTime;
+      if (v && v.paused && !a.paused && !a.ended) void v.play().catch(() => {}); // clip may arrive mid-broadcast
       const gv = guestVideoRef.current;
       const gStart = Number(gv?.dataset["start"] ?? NaN);
       if (gv && a.duration && isFinite(gStart)) {
@@ -326,6 +327,7 @@ export function BroadcastPlayer({ coverage, scene, audioUrl, talkingVideoUrl = n
             <PrepItem state="ready" label="السيناريو والتوثيق" />
             <PrepItem state={prep.anchor} label="زي الحقبة وخلفية الاستوديو" fallback="(بالزي الأساسي)" />
             <PrepItem state={prep.voice} label="صوت المذيع" fallback="(بالنص فقط)" />
+            {prep.talk && prep.talk !== "idle" && <PrepItem state={prep.talk} label="فيديو المذيع وهو يتكلم ويتحرك" fallback="(بالحركة العادية)" />}
           </ul>
         </div>
       )}

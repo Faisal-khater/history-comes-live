@@ -6,15 +6,17 @@ export const ANCHOR_MASTER_URL = anchorMaster.url;
 export type MediaState = "idle" | "loading" | "ready" | "error";
 
 /** Longest the broadcast waits for the era outfit before going live in the base look. */
-export const ANCHOR_WAIT_SECONDS = 180;
+export const ANCHOR_WAIT_SECONDS = 300;
 
 /**
  * The broadcast stays on the "getting ready" screen while the voice or the era
  * outfit is still being made, so the anchor appears already dressed for the era.
  */
-export function shouldHoldBroadcast(s: { voice: MediaState; anchor: MediaState; timedOut: boolean }): boolean {
+export function shouldHoldBroadcast(s: { voice: MediaState; anchor: MediaState; talk?: MediaState; timedOut: boolean }): boolean {
   if (s.timedOut) return false;
-  return s.voice === "loading" || s.anchor === "loading";
+  if (s.voice === "loading" || s.anchor === "loading") return true;
+  // With a voice track, also wait for the real talking video (HeyGen) so he talks and gestures from the first second.
+  return s.voice === "ready" && (s.talk === "loading" || s.talk === "idle");
 }
 
 /** Share of the broadcast each segment takes (0..1), by line length; the player and guest clips use the same split. */
