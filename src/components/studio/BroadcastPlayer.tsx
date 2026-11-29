@@ -20,6 +20,8 @@ type Props = {
   coverage: Coverage | null;
   scene: SceneId;
   audioUrl: string | null;
+  /** Real lip-synced video of the anchor saying the whole track (HeyGen), played in step with the audio. */
+  talkingVideoUrl?: string | null;
   /** The anchor re-dressed for this coverage's era; null until it arrives. */
   anchorUrl: string | null;
   /** True while the voice / era outfit are still being made: show the prep screen, don't play. */
@@ -38,8 +40,11 @@ type Props = {
   pointUrl?: string | null;
 };
 
-export function BroadcastPlayer({ coverage, scene, audioUrl, anchorUrl, holding, prep, idleLabel, call, callAudioRef, onInterrupt, guests = {}, pointUrl = null }: Props) {
+export function BroadcastPlayer({ coverage, scene, audioUrl, talkingVideoUrl = null, anchorUrl, holding, prep, idleLabel, call, callAudioRef, onInterrupt, guests = {}, pointUrl = null }: Props) {
   const faceRef = useRef<HTMLDivElement | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const [videoReady, setVideoReady] = useState(false);
+  useEffect(() => setVideoReady(false), [talkingVideoUrl]);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
@@ -107,7 +112,10 @@ export function BroadcastPlayer({ coverage, scene, audioUrl, anchorUrl, holding,
     const a = audioRef.current;
     if (withAudioRef.current && a) {
       if (a.duration && isFinite(a.duration)) setProgress(Math.min(1, a.currentTime / a.duration));
+      const v = videoRef.current;
+      if (v && v.readyState >= 2 && Math.abs(v.currentTime - a.currentTime) > 0.25) v.currentTime = a.currentTime;
       if (a.ended) {
+        v?.pause();
         setPlaying(false);
         setProgress(1);
         return;
@@ -131,6 +139,11 @@ export function BroadcastPlayer({ coverage, scene, audioUrl, anchorUrl, holding,
       if (from === 0) a.currentTime = 0;
       a.muted = muted;
       a.play().catch(() => setPlaying(false));
+      const v = videoRef.current;
+      if (v) {
+        v.currentTime = a.currentTime;
+        void v.play().catch(() => {});
+      }
     } else {
       startRef.current = performance.now() - from * silentTotal * 1000;
     }
@@ -141,6 +154,7 @@ export function BroadcastPlayer({ coverage, scene, audioUrl, anchorUrl, holding,
 
   function stop() {
     audioRef.current?.pause();
+    videoRef.current?.pause();
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
     rafRef.current = null;
     setPlaying(false);
@@ -220,6 +234,17 @@ export function BroadcastPlayer({ coverage, scene, audioUrl, anchorUrl, holding,
             <div aria-hidden className="anchor-mouth" />
             <div aria-hidden className="anchor-jaw">{anchorLayer("object-[50%_20%]")}</div>
           </div>
+          {talkingVideoUrl && (
+            <video
+              ref={videoRef}
+              src={talkingVideoUrl}
+              muted
+              playsInline
+              preload="auto"
+              onLoadedData={() => setVideoReady(true)}
+              className={`absolute inset-0 h-full w-full object-cover object-[50%_20%] transition-opacity duration-500 ${videoReady && !calling && !previewTalk ? "opacity-100" : "opacity-0"}`}
+            />
+          )}
         </div>
       </div>
 

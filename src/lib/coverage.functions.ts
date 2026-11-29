@@ -30,3 +30,22 @@ export const askAnchor = createServerFn({ method: "POST" })
       .parse(data),
   )
   .handler(async ({ data }) => answerAnchorQuestion(data));
+
+const heygenMedia = z.union([
+  z.object({ type: z.literal("url"), url: z.string().url().startsWith("https://") }),
+  z.object({ type: z.literal("base64"), media_type: z.enum(["image/png", "image/jpeg", "image/webp", "audio/wav"]), data: z.string().min(10).max(40_000_000) }),
+]);
+
+export const startTalkingVideo = createServerFn({ method: "POST" })
+  .inputValidator((data) => z.object({ image: heygenMedia, audio: heygenMedia }).parse(data))
+  .handler(async ({ data }) => {
+    const { startAvatarVideo } = await import("./heygen.server");
+    return startAvatarVideo(data);
+  });
+
+export const checkTalkingVideo = createServerFn({ method: "GET" })
+  .inputValidator((data) => z.object({ videoId: z.string().regex(/^[\w-]{4,80}$/) }).parse(data))
+  .handler(async ({ data }) => {
+    const { getAvatarVideo } = await import("./heygen.server");
+    return getAvatarVideo(data.videoId);
+  });

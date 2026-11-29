@@ -9,8 +9,8 @@ import { Logo } from "@/components/site/Logo";
 import { BroadcastPlayer } from "@/components/studio/BroadcastPlayer";
 import { AnchorCall, type CallLine } from "@/components/studio/AnchorCall";
 import { useLiveVoice, type LiveEvent } from "@/hooks/use-live-voice";
-import { askAnchor, generateAnchor, generateGuest, generateCoverage, generateVoice } from "@/lib/coverage.functions";
-import { ANCHOR_WAIT_SECONDS, shouldHoldBroadcast, type MediaState } from "@/lib/broadcast";
+import { askAnchor, checkTalkingVideo, generateAnchor, generateGuest, generateCoverage, generateVoice, startTalkingVideo } from "@/lib/coverage.functions";
+import { ANCHOR_MASTER_URL, ANCHOR_WAIT_SECONDS, shouldHoldBroadcast, type MediaState } from "@/lib/broadcast";
 import { buildVoiceScript, FACT_LABEL, guestSpeakers, lengthForSeconds, splitVoiceChunks, type Coverage, type CoverageLength } from "@/lib/coverage";
 import { mergeWav } from "@/lib/wav";
 import { DIALECTS, FORMATS, PRESETS, type CoverageFormat, type Dialect, type SceneId } from "@/lib/scenes";
@@ -75,6 +75,10 @@ function Studio() {
   const [guests, setGuests] = useState<Record<string, string>>({});
   const [pointUrl, setPointUrl] = useState<string | null>(null);
   const runAsk = useServerFn(askAnchor);
+  const runTalkStart = useServerFn(startTalkingVideo);
+  const runTalkCheck = useServerFn(checkTalkingVideo);
+  const [talkUrl, setTalkUrl] = useState<string | null>(null);
+  const [talkState, setTalkState] = useState<MediaState>("idle");
 
   // Live mic call with the anchor.
   const [callLines, setCallLines] = useState<CallLine[]>([]);
@@ -186,6 +190,47 @@ function Studio() {
     if (audioUrl) URL.revokeObjectURL(audioUrl);
   }, [audioUrl]);
 
+  // Real talking video (HeyGen): once the voice and outfit are settled, animate the anchor's portrait with his voice.
+  useEffect(() => {
+    if (!audioUrl || voiceState !== "ready" || anchorState === "loading" || anchorState === "idle" || talkState !== "idle") return;
+    const gen = genRef.current;
+    setTalkState("loading");
+    const b64 = async (url: string) => {
+      const blob = await (await fetch(url)).blob();
+      const buf = new Uint8Array(await blob.arrayBuffer());
+      let bin = "";
+      for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+      return { data: btoa(bin), type: blob.type };
+    };
+    void (async () => {
+      try {
+        const audio = await b64(audioUrl);
+        const img = await b64(anchorUrl ?? ANCHOR_MASTER_URL);
+        const mt = img.type === "image/jpeg" || img.type === "image/webp" ? img.type : "image/png";
+        const image = { type: "base64" as const, media_type: mt as "image/png" | "image/jpeg" | "image/webp", data: img.data };
+        const res = await runTalkStart({ data: { image, audio: { type: "base64", media_type: "audio/wav", data: audio.data } } });
+        if (gen !== genRef.current) return;
+        if ("error" in res) {
+          console.warn("Talking video:", res.error);
+          return setTalkState("error");
+        }
+        for (let i = 0; i < 180 && gen === genRef.current; i++) {
+          await new Promise((r) => setTimeout(r, 8000));
+          const st = await runTalkCheck({ data: { videoId: res.videoId } });
+          if (gen !== genRef.current) return;
+          if (st.status === "completed") {
+            setTalkUrl(st.url);
+            return setTalkState("ready");
+          }
+          if (st.status === "failed") return setTalkState("error");
+        }
+      } catch {
+        if (gen === genRef.current) setTalkState("error");
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [audioUrl, voiceState, anchorState, talkState]);
+
   // Outfit URLs are kept for the session so the player's wardrobe preview can reuse them.
 
   // Don't keep the audience waiting forever on the outfit: go live in the base look.
@@ -222,6 +267,8 @@ function Studio() {
     setVote(null);
     setVoiceState("idle");
     setAudioUrl(null);
+    setTalkUrl(null);
+    setTalkState("idle");
     setAnchorState("idle");
     setAnchorUrl(null);
     setGuests({});
@@ -539,6 +586,7 @@ function Studio() {
               coverage={loading ? null : coverage}
               scene={scene}
               audioUrl={audioUrl}
+              talkingVideoUrl={talkUrl}
               anchorUrl={anchorUrl}
               holding={holding}
               prep={{ voice: voiceState, anchor: anchorState }}
