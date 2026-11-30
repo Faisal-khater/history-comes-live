@@ -102,7 +102,6 @@ function Studio() {
   const [callLines, setCallLines] = useState<CallLine[]>([]);
   const [callSpeaking, setCallSpeaking] = useState(false);
   const [callThinking, setCallThinking] = useState(false);
-  const speakTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const voiceCall = useLiveVoice({
     onEvent(e: LiveEvent) {
       if (e.type === "session.input_transcript.delta" || e.type === "session.output_transcript.delta") {
@@ -114,20 +113,68 @@ function Studio() {
           if (last && last.role === role) return [...prev.slice(0, -1), { role, text: last.text + delta }];
           return [...prev, { role, text: delta.trimStart() }];
         });
+        if (role === "user") stopHumain(); // the caller cut in: drop the anchor's queued reply
         if (role === "assistant") {
+          queueHumain(delta);
           setCallThinking(false);
-          setCallSpeaking(true);
-          clearTimeout(speakTimer.current);
-          speakTimer.current = setTimeout(() => setCallSpeaking(false), 900);
         }
       } else if (e.type === "app.delegation.pending") {
         setCallThinking(true);
       } else if (e.type === "app.closed") {
+        stopHumain();
         setCallSpeaking(false);
         setCallThinking(false);
       }
     },
   });
+  // The call's own voice is muted: each reply sentence is re-spoken with HUMAIN (Gateway TTS fallback inside createVoice).
+  const humainAudio = useRef<HTMLAudioElement | null>(null);
+  const humainBuf = useRef("");
+  const humainTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const humainChain = useRef<Promise<void>>(Promise.resolve());
+  const humainGen = useRef(0);
+  function stopHumain() {
+    humainGen.current++;
+    humainBuf.current = "";
+    clearTimeout(humainTimer.current);
+    humainChain.current = Promise.resolve();
+    humainAudio.current?.pause();
+  }
+  function flushHumain() {
+    clearTimeout(humainTimer.current);
+    const text = humainBuf.current.trim();
+    humainBuf.current = "";
+    if (!text) return;
+    const g = humainGen.current;
+    const voice = runVoice({ data: { script: text.slice(0, 900) } }).catch(() => null);
+    humainChain.current = humainChain.current.then(async () => {
+      const res = await voice;
+      const audio = humainAudio.current;
+      if (!res || "error" in res || !audio || g !== humainGen.current) return;
+      const bytes = Uint8Array.from(atob(res.audio), (ch) => ch.charCodeAt(0));
+      const url = URL.createObjectURL(new Blob([bytes], { type: res.mime }));
+      await new Promise<void>((done) => {
+        audio.src = url;
+        audio.onended = audio.onerror = audio.onpause = () => done();
+        setCallSpeaking(true);
+        audio.play().catch(() => done());
+      });
+      URL.revokeObjectURL(url);
+      if (g === humainGen.current) setCallSpeaking(false);
+    });
+  }
+  function queueHumain(delta: string) {
+    humainBuf.current += delta;
+    clearTimeout(humainTimer.current);
+    if (/[.!؟?،]\s*$/.test(humainBuf.current) && humainBuf.current.length > 40) return flushHumain();
+    humainTimer.current = setTimeout(flushHumain, 700);
+  }
+  useEffect(() => {
+    // Silence the live model's own voice; HUMAIN speaks instead.
+    const live = voiceCall.audioRef.current;
+    if (live) live.volume = 0;
+  });
+
   // Typed questions: the anchor answers on screen with his voice.
   const [asking, setAsking] = useState(false);
   const [answerPlaying, setAnswerPlaying] = useState(false);
@@ -155,6 +202,10 @@ function Studio() {
     answerAudio.current?.pause();
     setAnswerPlaying(false);
     setCallLines([]);
+    stopHumain();
+    // Created inside the tap so phones allow HUMAIN's replies to play.
+    humainAudio.current ??= new Audio();
+    void humainAudio.current.play().catch(() => {});
     voiceCall.start(callContext());
   }
 
@@ -675,7 +726,7 @@ function Studio() {
               holding={holding}
               prep={{ voice: voiceState, anchor: anchorState, talk: talkState }}
               call={{ active: calling, speaking: callSpeaking, caption: callCaption }}
-              callAudioRef={voiceCall.audioRef}
+              callAudioRef={humainAudio}
               onInterrupt={startCall}
               guests={guests}
               pointUrl={pointUrl}
