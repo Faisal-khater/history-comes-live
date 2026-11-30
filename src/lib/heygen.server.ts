@@ -18,7 +18,7 @@ export async function startAvatarVideo(input: { image: Media; audio: Media }) {
         model: "heygen-avatar-6",
         reference_images: [input.image],
         audio: input.audio,
-        resolution: "1080p",
+        resolution: "720p",
         motion_prompt:
           "A professional TV news anchor speaking to the camera with a confident, warm expression. Lips move clearly and naturally with every syllable. Uses lively, open-handed explanatory gestures with both hands, nods on emphasis, keeps eye contact.",
       }),

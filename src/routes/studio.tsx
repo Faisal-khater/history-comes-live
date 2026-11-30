@@ -232,8 +232,8 @@ function Studio() {
           console.warn("Talking video:", res.error);
           return setTalkState("error");
         }
-        for (let i = 0; i < 180 && gen === genRef.current; i++) {
-          await new Promise((r) => setTimeout(r, 8000));
+        for (let i = 0; i < 360 && gen === genRef.current; i++) {
+          await new Promise((r) => setTimeout(r, 4000));
           const st = await runTalkCheck({ data: { videoId: res.videoId } });
           if (gen !== genRef.current) return;
           if (st.status === "completed") {
@@ -251,7 +251,7 @@ function Studio() {
 
   // Guests answer on camera: each guest line's slice of the voice track becomes a lip-synced HeyGen clip of that guest.
   useEffect(() => {
-    if (!coverage || !audioUrl || voiceState !== "ready") return;
+    if (!coverage || !audioUrl || voiceState !== "ready" || talkState === "idle") return; // anchor goes to HeyGen first
     const gen = genRef.current;
     const weights = segmentWeights(coverage.segments);
     const todo = coverage.segments
@@ -271,7 +271,7 @@ function Studio() {
       })();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [coverage, audioUrl, voiceState, guests]);
+  }, [coverage, audioUrl, voiceState, guests, talkState]);
 
   /** Sends a portrait + speech to HeyGen and waits (up to ~24 min) for the finished clip. */
   async function heygenClip(img: { data: string; type: string }, audioB64: string, gen: number): Promise<string | null> {
@@ -281,8 +281,8 @@ function Studio() {
       console.warn("Talking video:", res.error);
       return null;
     }
-    for (let n = 0; n < 180 && gen === genRef.current; n++) {
-      await new Promise((r) => setTimeout(r, 8000));
+    for (let n = 0; n < 360 && gen === genRef.current; n++) {
+      await new Promise((r) => setTimeout(r, 4000));
       const st = await runTalkCheck({ data: { videoId: res.videoId } });
       if (st.status === "completed") return st.url;
       if (st.status === "failed") return null;
