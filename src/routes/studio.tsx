@@ -94,6 +94,10 @@ function Studio() {
   const runTalkCheck = useServerFn(checkTalkingVideo);
   const [talkUrl, setTalkUrl] = useState<string | null>(null);
   const [talkState, setTalkState] = useState<MediaState>("idle");
+  const [guestStates, setGuestStates] = useState<Record<number, MediaState>>({});
+  const [videoError, setVideoError] = useState<string | null>(null);
+  const videoQueue = useRef<Promise<unknown>>(Promise.resolve());
+  const [broadcastSeconds, setBroadcastSeconds] = useState(15);
   const [guestVideos, setGuestVideos] = useState<Record<number, string>>({});
   const [exporting, setExporting] = useState<number | null>(null); // 0..1 while recording the one-file video
   const guestJobs = useRef(new Set<string>()); // "gen:segment" already sent to HeyGen
@@ -247,7 +251,9 @@ function Studio() {
       setAsking(false);
     }
   }
-  const holding = Boolean(coverage) && shouldHoldBroadcast({ voice: voiceState, anchor: anchorState, talk: talkState, timedOut: waitedOut });
+  const requiredGuests = coverage?.segments.flatMap((s, i) => s.role === "reporter" ? [] : [i]).slice(0, guestClipCap(broadcastSeconds)) ?? [];
+  const guestState: MediaState = requiredGuests.some((i) => guestStates[i] === "error") ? "error" : requiredGuests.every((i) => guestVideos[i]) ? "ready" : "loading";
+  const holding = Boolean(coverage) && shouldHoldBroadcast({ voice: voiceState, anchor: anchorState, talk: talkState, guests: guestState, requireVideo: true, timedOut: waitedOut });
 
   useEffect(() => {
     if (!loading) return;
@@ -264,37 +270,20 @@ function Studio() {
     if (!audioUrl || voiceState !== "ready" || anchorState === "loading" || anchorState === "idle" || talkState !== "idle") return;
     const gen = genRef.current;
     setTalkState("loading");
-    const b64 = async (url: string) => {
-      const blob = await (await fetch(url)).blob();
-      const buf = new Uint8Array(await blob.arrayBuffer());
-      let bin = "";
-      for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
-      return { data: btoa(bin), type: blob.type };
-    };
     void (async () => {
       try {
-        const audio = await b64(audioUrl);
-        const img = await b64(anchorUrl ?? ANCHOR_MASTER_URL);
-        const mt = img.type === "image/jpeg" || img.type === "image/webp" ? img.type : "image/png";
-        const image = { type: "base64" as const, media_type: mt as "image/png" | "image/jpeg" | "image/webp", data: img.data };
-        const res = await runTalkStart({ data: { image, audio: { type: "base64", media_type: "audio/wav", data: audio.data } } });
+        const audio = await toB64(await (await fetch(audioUrl)).blob());
+        const img = await toB64(await (await fetch(anchorUrl ?? ANCHOR_MASTER_URL)).blob());
+        const url = await heygenClip(img, audio.data, gen);
         if (gen !== genRef.current) return;
-        if ("error" in res) {
-          console.warn("Talking video:", res.error);
-          return setTalkState("error");
+        if (!url) return setTalkState("error");
+        setTalkUrl(url);
+        setTalkState("ready");
+      } catch (e) {
+        if (gen === genRef.current) {
+          setVideoError(e instanceof Error ? e.message : "تعذّر تجهيز فيديو المذيع");
+          setTalkState("error");
         }
-        for (let i = 0; i < 360 && gen === genRef.current; i++) {
-          await new Promise((r) => setTimeout(r, 4000));
-          const st = await runTalkCheck({ data: { videoId: res.videoId } });
-          if (gen !== genRef.current) return;
-          if (st.status === "completed") {
-            setTalkUrl(st.url);
-            return setTalkState("ready");
-          }
-          if (st.status === "failed") return setTalkState("error");
-        }
-      } catch {
-        if (gen === genRef.current) setTalkState("error");
       }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -302,23 +291,34 @@ function Studio() {
 
   // Guests answer on camera: each guest line's slice of the voice track becomes a lip-synced HeyGen clip of that guest.
   useEffect(() => {
-    if (!coverage || !audioUrl || voiceState !== "ready" || talkState === "idle") return; // anchor goes to HeyGen first
+    if (!coverage || !audioUrl || voiceState !== "ready" || talkState !== "ready") return; // anchor finishes before optional guest spending
     const gen = genRef.current;
     const weights = segmentWeights(coverage.segments);
     const todo = coverage.segments
       .map((s, i) => ({ s, i }))
       .filter(({ s, i }) => s.role !== "reporter" && guests[s.speaker] && !guestJobs.current.has(`${gen}:${i}`))
-      .slice(0, Math.max(0, guestClipCap(seconds) - [...guestJobs.current].filter((k) => k.startsWith(`${gen}:`)).length));
+      .slice(0, Math.max(0, guestClipCap(broadcastSeconds) - [...guestJobs.current].filter((k) => k.startsWith(`${gen}:`)).length));
     for (const { s, i } of todo) {
       guestJobs.current.add(`${gen}:${i}`);
+      setGuestStates((prev) => ({ ...prev, [i]: "loading" }));
       void (async () => {
         try {
           const wav = new Uint8Array(await (await fetch(audioUrl)).arrayBuffer());
-          const clip = sliceWav(wav, weights[i]!.start, weights[i]!.end);
-          const img = await toB64(await (await fetch(guests[s.speaker]!)).blob());
+          const weight = weights[i];
+          const portrait = guests[s.speaker];
+          if (!weight || !portrait) return;
+          const clip = sliceWav(wav, weight.start, weight.end);
+          const img = await toB64(await (await fetch(portrait)).blob());
           const url = await heygenClip(img, toBase64(clip), gen);
-          if (url && gen === genRef.current) setGuestVideos((prev) => ({ ...prev, [i]: url }));
-        } catch {}
+          if (gen !== genRef.current) return;
+          if (url) setGuestVideos((prev) => ({ ...prev, [i]: url }));
+          setGuestStates((prev) => ({ ...prev, [i]: url ? "ready" : "error" }));
+        } catch (e) {
+          if (gen === genRef.current) {
+            setGuestStates((prev) => ({ ...prev, [i]: "error" }));
+            setVideoError(e instanceof Error ? e.message : "تعذّر تجهيز فيديو الضيف");
+          }
+        }
       })();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -326,19 +326,29 @@ function Studio() {
 
   /** Sends a portrait + speech to HeyGen and waits (up to ~24 min) for the finished clip. */
   async function heygenClip(img: { data: string; type: string }, audioB64: string, gen: number): Promise<string | null> {
+    const job = videoQueue.current.catch(() => {}).then(async () => {
+    if (gen !== genRef.current) return null;
     const mt = (img.type === "image/jpeg" || img.type === "image/webp" ? img.type : "image/png") as "image/png" | "image/jpeg" | "image/webp";
     const res = await runTalkStart({ data: { image: { type: "base64", media_type: mt, data: img.data }, audio: { type: "base64", media_type: "audio/wav", data: audioB64 } } });
     if ("error" in res) {
-      console.warn("Talking video:", res.error);
+      if (gen === genRef.current) setVideoError(res.error);
       return null;
     }
     for (let n = 0; n < 360 && gen === genRef.current; n++) {
       await new Promise((r) => setTimeout(r, 4000));
       const st = await runTalkCheck({ data: { videoId: res.videoId } });
+      if (gen !== genRef.current) return null;
       if (st.status === "completed") return st.url;
-      if (st.status === "failed") return null;
+      if (st.status === "failed") {
+        setVideoError("تعذّر توليد الحركة في HeyGen؛ لم يبدأ البث بصور ثابتة.");
+        return null;
+      }
     }
+    if (gen === genRef.current) setVideoError("طال تجهيز الفيديو؛ جرّب لاحقًا.");
     return null;
+    });
+    videoQueue.current = job;
+    return job;
   }
 
   // Outfit URLs are kept for the session so the player's wardrobe preview can reuse them.
@@ -379,6 +389,10 @@ function Studio() {
     setAudioUrl(null);
     setTalkUrl(null);
     setGuestVideos({});
+    setGuestStates({});
+    setVideoError(null);
+    setBroadcastSeconds(seconds);
+    videoQueue.current = Promise.resolve();
     setTalkState("idle");
     setAnchorState("idle");
     setAnchorUrl(null);
@@ -482,7 +496,7 @@ function Studio() {
   }
 
   async function downloadVideo() {
-    if (!coverage || !audioUrl || !talkUrl || exporting !== null) return;
+    if (!coverage || !audioUrl || !talkUrl || holding || exporting !== null) return;
     setExporting(0);
     try {
       const { blob, ext } = await exportBroadcastVideo({
@@ -724,7 +738,7 @@ function Studio() {
               guestVideos={guestVideos}
               anchorUrl={anchorUrl}
               holding={holding}
-              prep={{ voice: voiceState, anchor: anchorState, talk: talkState }}
+              prep={{ voice: voiceState, anchor: anchorState, talk: talkState, guests: guestState }}
               call={{ active: calling, speaking: callSpeaking, caption: callCaption }}
               callAudioRef={humainAudio}
               onInterrupt={startCall}
@@ -733,7 +747,8 @@ function Studio() {
               idleLabel={loading ? "جارٍ تجهيز البث…" : undefined}
             />
             <p className="mt-3 text-center text-xs text-muted-foreground">معاينة فيديو رأسي 9:16 — Reels / TikTok</p>
-            {coverage && audioUrl && talkUrl && (
+            {coverage && (videoError || waitedOut || guestState === "error") && <p role="alert" className="mt-3 text-center text-sm text-destructive">{videoError ?? "لم تكتمل فيديوهات الحركة؛ البث متوقف بدل عرض صور ثابتة."}</p>}
+            {coverage && audioUrl && talkUrl && !holding && (
               <div className="mt-3 text-center">
                 <Button variant="outline" size="sm" disabled={exporting !== null} onClick={() => void downloadVideo()}>
                   {exporting !== null ? <Loader2 className="animate-spin" /> : <Download />}

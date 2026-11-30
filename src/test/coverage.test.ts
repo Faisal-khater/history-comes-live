@@ -11,6 +11,14 @@ describe("buildVoiceScript", () => {
 });
 
 describe("era anchor", () => {
+  it("requires moving anchor and guest videos before starting, even after timeout", () => {
+    const ready = { voice: "ready", anchor: "ready", talk: "ready", guests: "ready", requireVideo: true, timedOut: false } as const;
+    expect(shouldHoldBroadcast(ready)).toBe(false);
+    expect(shouldHoldBroadcast({ ...ready, guests: "loading" })).toBe(true);
+    expect(shouldHoldBroadcast({ ...ready, guests: "error" })).toBe(true);
+    expect(shouldHoldBroadcast({ ...ready, talk: "error" })).toBe(true);
+    expect(shouldHoldBroadcast({ ...ready, talk: "loading", timedOut: true })).toBe(true);
+  });
   it("asks for the era costume and backdrop while locking the same face", () => {
     const prompt = buildAnchorPrompt({ costume: "Najdi wool thobe and white turban", backdrop: "mud walls of Turaif" });
     expect(prompt).toContain("Najdi wool thobe and white turban");

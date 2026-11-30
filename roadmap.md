@@ -1,4 +1,5 @@
 # Roadmap
+- [x] Wait for scheduled anchor/guest motion videos and report failures instead of silently showing portraits.
 - [x] Landing page (Arabic, for judges / Demo Day) based on the pitch deck
 - [x] Studio prototype: prompt -> AI live news script + vertical broadcast player + reporter voice
 - [x] Era-embodied anchor inside the broadcast (same face, outfit/backdrop per event)

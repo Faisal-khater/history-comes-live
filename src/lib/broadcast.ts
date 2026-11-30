@@ -12,7 +12,8 @@ export const ANCHOR_WAIT_SECONDS = 300;
  * The broadcast stays on the "getting ready" screen while the voice or the era
  * outfit is still being made, so the anchor appears already dressed for the era.
  */
-export function shouldHoldBroadcast(s: { voice: MediaState; anchor: MediaState; talk?: MediaState; timedOut: boolean }): boolean {
+export function shouldHoldBroadcast(s: { voice: MediaState; anchor: MediaState; talk?: MediaState; guests?: MediaState; requireVideo?: boolean; timedOut: boolean }): boolean {
+  if (s.requireVideo) return s.voice !== "ready" || s.anchor !== "ready" || s.talk !== "ready" || s.guests !== "ready";
   if (s.timedOut) return false;
   if (s.voice === "loading" || s.anchor === "loading") return true;
   // With a voice track, also wait for the real talking video (HeyGen) so he talks and gestures from the first second.
