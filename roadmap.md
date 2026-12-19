@@ -1,4 +1,6 @@
 # Roadmap
+- [x] Diagnose fresh prompt motion failure and verify visible error reporting in Studio (HeyGen rejected the real request for insufficient credit).
+- [ ] Verify a new moving anchor/guest broadcast after HeyGen API credit is replenished (blocked by insufficient credit).
 - [x] Wait for scheduled anchor/guest motion videos and report failures instead of silently showing portraits.
 - [x] Landing page (Arabic, for judges / Demo Day) based on the pitch deck
 - [x] Studio prototype: prompt -> AI live news script + vertical broadcast player + reporter voice

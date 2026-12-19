@@ -9,6 +9,13 @@ function key() {
   return k;
 }
 
+function serviceError(status: number, body: string): string {
+  if (status === 401 || status === 403) return "مفتاح HeyGen غير صالح أو لا يملك صلاحية توليد الفيديو؛ حدّثه في إعدادات المشروع.";
+  if (status === 402 || /credit|balance|insufficient/i.test(body)) return "رصيد HeyGen غير كافٍ لتوليد الحركة؛ اشحن رصيد API ثم أعد التوليد.";
+  if (status === 429) return "HeyGen مشغول الآن؛ انتظر قليلًا ثم أعد المحاولة.";
+  return "تعذّر تجهيز الحركة في HeyGen؛ أعد المحاولة.";
+}
+
 export async function startAvatarVideo(input: { image: Media; audio: Media }) {
   try {
     const res = await fetch(`${API}/v3/models/avatars`, {
@@ -27,7 +34,7 @@ export async function startAvatarVideo(input: { image: Media; audio: Media }) {
     const body = await res.text();
     if (!res.ok) {
       console.error(`HeyGen start failed [${res.status}]: ${body}`);
-      return { error: res.status === 402 || body.includes("credit") ? "رصيد HeyGen غير كافٍ" : "تعذّر بدء فيديو المذيع" };
+      return { error: serviceError(res.status, body) };
     }
     const id = (JSON.parse(body) as { data?: { video_id?: string } }).data?.video_id;
     return id ? { videoId: id } : { error: "تعذّر بدء فيديو المذيع" };
@@ -43,13 +50,14 @@ export async function getAvatarVideo(videoId: string) {
     const body = await res.text();
     if (!res.ok) {
       console.error(`HeyGen status failed [${res.status}]: ${body}`);
-      return { status: "pending" as const };
+      if (res.status >= 500 || res.status === 429) return { status: "pending" as const };
+      return { status: "failed" as const, error: serviceError(res.status, body) };
     }
     const d = (JSON.parse(body) as { data?: { status?: string; video_url?: string; failure_message?: string } }).data ?? {};
     if (d.status === "completed" && d.video_url) return { status: "completed" as const, url: d.video_url };
     if (d.status === "failed" || d.status === "cancelled") {
       console.error("HeyGen video failed", d.failure_message);
-      return { status: "failed" as const };
+      return { status: "failed" as const, error: serviceError(400, d.failure_message ?? "") };
     }
     return { status: "pending" as const };
   } catch {

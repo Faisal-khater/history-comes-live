@@ -325,9 +325,9 @@ export function BroadcastPlayer({ coverage, scene, audioUrl, talkingVideoUrl = n
           <p className="mt-0.5 text-xs text-sand">يرتدي زي {coverage.era}</p>
           <ul className="mt-3 space-y-1.5 text-xs">
             <PrepItem state="ready" label="السيناريو والتوثيق" />
-            <PrepItem state={prep.anchor} label="زي الحقبة وخلفية الاستوديو" fallback="(بالزي الأساسي)" />
-            <PrepItem state={prep.voice} label="صوت المذيع" fallback="(بالنص فقط)" />
-            {prep.talk && prep.talk !== "idle" && <PrepItem state={prep.talk} label="فيديو المذيع وهو يتكلم ويتحرك" fallback="(بالحركة العادية)" />}
+            <PrepItem state={prep.anchor} label="زي الحقبة وخلفية الاستوديو" fallback="(تعذّر التجهيز؛ البث متوقف)" />
+            <PrepItem state={prep.voice} label="صوت المذيع" fallback="(تعذّر التجهيز؛ البث متوقف)" />
+            {prep.talk && prep.talk !== "idle" && <PrepItem state={prep.talk} label="فيديو المذيع وهو يتكلم ويتحرك" fallback="(تعذّرت الحركة؛ البث متوقف)" />}
             {prep.guests && <PrepItem state={prep.guests} label="فيديوهات الضيوف وهم يردّون" fallback="(تعذّر تجهيز الحركة)" />}
           </ul>
         </div>

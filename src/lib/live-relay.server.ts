@@ -7,14 +7,13 @@ import {
   type LiveEvent,
   type LiveModel,
   type ResponsesInputItem,
-  type ResponsesRequest,
   type ResponsesResponse,
 } from "@lovable.dev/ai-gateway";
 
 export type LiveConfig = {
   key: string;
   liveModel: LiveModel;
-  backendModel: ResponsesRequest["model"];
+  backendModel: "openai/gpt-6-astra";
   openingInstructions?: string;
 };
 

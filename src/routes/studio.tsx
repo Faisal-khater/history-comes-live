@@ -267,7 +267,7 @@ function Studio() {
 
   // Real talking video (HeyGen): once the voice and outfit are settled, animate the anchor's portrait with his voice.
   useEffect(() => {
-    if (!audioUrl || voiceState !== "ready" || anchorState === "loading" || anchorState === "idle" || talkState !== "idle") return;
+    if (!audioUrl || voiceState !== "ready" || anchorState !== "ready" || !anchorUrl || talkState !== "idle") return;
     const gen = genRef.current;
     setTalkState("loading");
     void (async () => {
@@ -340,7 +340,7 @@ function Studio() {
       if (gen !== genRef.current) return null;
       if (st.status === "completed") return st.url;
       if (st.status === "failed") {
-        setVideoError("تعذّر توليد الحركة في HeyGen؛ لم يبدأ البث بصور ثابتة.");
+        setVideoError(st.error);
         return null;
       }
     }
@@ -383,6 +383,7 @@ function Studio() {
       return;
     }
     setLoading(true);
+    setCoverage(null);
     setStep(0);
     setVote(null);
     setVoiceState("idle");
@@ -431,10 +432,17 @@ function Studio() {
     await Promise.all([
       ...guestSpeakers(c).map(async (g) => {
         try {
-          const res = await runGuest({ data: { ...base, speaker: g.speaker.slice(0, 120), role: g.role } });
-          if (gen !== genRef.current || "error" in res) return;
+          const data = { ...base, speaker: g.speaker.slice(0, 120), role: g.role };
+          let res = await runGuest({ data });
+          if ("error" in res && gen === genRef.current) res = await runGuest({ data });
+          if (gen !== genRef.current) return;
+          if ("error" in res) throw new Error(res.error);
           setGuests((prev) => ({ ...prev, [g.speaker]: toUrl(res.image, res.mime) }));
-        } catch {}
+        } catch (e) {
+          if (gen !== genRef.current) return;
+          setGuestStates((prev) => ({ ...prev, ...Object.fromEntries(c.segments.flatMap((s, i) => s.speaker === g.speaker && s.role !== "reporter" ? [[i, "error" as const]] : [])) }));
+          setVideoError(e instanceof Error ? e.message : "تعذّر تجهيز صورة الضيف؛ أعد التوليد.");
+        }
       }),
       (async () => {
         try {
@@ -453,13 +461,17 @@ function Studio() {
       if (gen !== genRef.current) return;
       if ("error" in res) {
         setAnchorState("error");
+        setVideoError(res.error);
         return;
       }
       const bytes = Uint8Array.from(atob(res.image), (ch) => ch.charCodeAt(0));
       setAnchorUrl(URL.createObjectURL(new Blob([bytes], { type: res.mime })));
       setAnchorState("ready");
     } catch {
-      if (gen === genRef.current) setAnchorState("error");
+      if (gen === genRef.current) {
+        setAnchorState("error");
+        setVideoError("تعذّر تجهيز زي المذيع؛ أعد التوليد.");
+      }
     }
   }
 
@@ -469,7 +481,10 @@ function Studio() {
       if (len === "short") {
         const res = await runVoice({ data: { script: buildVoiceScript(c) } });
         if (gen !== genRef.current) return;
-        if ("error" in res) return setVoiceState("error");
+        if ("error" in res) {
+          setVideoError(res.error);
+          return setVoiceState("error");
+        }
         setAudioUrl(URL.createObjectURL(new Blob([toBytes(res.audio)], { type: res.mime })));
         return setVoiceState("ready");
       }
@@ -491,7 +506,10 @@ function Studio() {
       setAudioUrl(URL.createObjectURL(mergeWav(clips.filter((x): x is Uint8Array => Boolean(x)))));
       setVoiceState("ready");
     } catch {
-      if (gen === genRef.current) setVoiceState("error");
+      if (gen === genRef.current) {
+        setVoiceState("error");
+        setVideoError("تعذّر تجهيز الصوت؛ لا يمكن توليد حركة الشفاه دون صوت. أعد التوليد.");
+      }
     }
   }
 
@@ -640,14 +658,14 @@ function Studio() {
                   <Mic className="size-3.5" />
                   {voiceState === "loading" && "جارٍ تسجيل صوت المراسل…"}
                   {voiceState === "ready" && "صوت المراسل جاهز"}
-                  {voiceState === "error" && "تعذّر الصوت — العرض يعمل بالنص"}
+                  {voiceState === "error" && "تعذّر الصوت — البث متوقف"}
                   {voiceState === "idle" && "الصوت"}
                 </span>
                 <span className="flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-muted-foreground">
                   <Shirt className="size-3.5" />
                   {anchorState === "loading" && "المذيع يلبس زي الحقبة…"}
                   {anchorState === "ready" && "المذيع بزي الحقبة"}
-                  {anchorState === "error" && "تعذّر الزي — المذيع بزيه الأساسي"}
+                  {anchorState === "error" && "تعذّر الزي — البث متوقف"}
                   {anchorState === "idle" && "زي المذيع"}
                 </span>
               </div>
@@ -747,7 +765,7 @@ function Studio() {
               idleLabel={loading ? "جارٍ تجهيز البث…" : undefined}
             />
             <p className="mt-3 text-center text-xs text-muted-foreground">معاينة فيديو رأسي 9:16 — Reels / TikTok</p>
-            {coverage && (videoError || waitedOut || guestState === "error") && <p role="alert" className="mt-3 text-center text-sm text-destructive">{videoError ?? "لم تكتمل فيديوهات الحركة؛ البث متوقف بدل عرض صور ثابتة."}</p>}
+            {coverage && holding && (videoError || waitedOut || guestState === "error") && <p role="alert" className="mt-3 text-center text-sm text-destructive">{videoError ?? "لم تكتمل فيديوهات الحركة؛ البث متوقف بدل عرض صور ثابتة."}</p>}
             {coverage && audioUrl && talkUrl && !holding && (
               <div className="mt-3 text-center">
                 <Button variant="outline" size="sm" disabled={exporting !== null} onClick={() => void downloadVideo()}>
